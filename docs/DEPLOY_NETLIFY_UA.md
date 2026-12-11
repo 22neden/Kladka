@@ -40,4 +40,4 @@ https://your-site.netlify.app
 https://YOUR-API.onrender.com/health
 ```
 
-Rewrite у [netlify.toml](../netlify.toml) потрібен, щоб пряме відкриття маршрутів Expo Router не повертало Netlify 404.
+Rewrite у [netlify.toml](../netlify.toml) потрібен, щоб пряме відкриття маршрутів Expo Router не повертало Netlify 404. Цей самий файл задає заголовки `X-Content-Type-Options: nosniff` і `Referrer-Policy: no-referrer`, як і Render Blueprint.

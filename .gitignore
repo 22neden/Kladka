@@ -9,3 +9,6 @@
 **/core
 **/core.*
 **/dist-api/
+
+# Local Netlify folder
+.netlify

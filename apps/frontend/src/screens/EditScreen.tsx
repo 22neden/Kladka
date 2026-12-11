@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { C, categories, workItems } from '../theme';
-import { Button, Chip, Field, Header, Icon, Notice, Page, Row, T } from '../components/UI';
+import { Button, Chip, ChoiceModal, Field, Header, Icon, Notice, Page, Row, T } from '../components/UI';
 import { useStore } from '../state/AppStore';
 import type { CategoryId, ListingKind, NewListing } from '../domain/types';
 import { pickPhoto } from '../lib/photos';
@@ -21,6 +21,7 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
   const [team, setTeam] = useState(existing?.team_name || '');
   const [images, setImages] = useState<string[]>(existing?.images || []);
   const [workItemsSelected, setWorkItemsSelected] = useState<string[]>(existing?.work_items || []);
+  const [workItemsOpen, setWorkItemsOpen] = useState(false);
   const [urgency, setUrgency] = useState<'urgent' | 'week' | 'month'>(existing?.urgency || 'week');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -46,9 +47,19 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
         {!id ? <Row style={{ gap: 10, marginBottom: 24 }}><Chip title="Пропоную послуги" active={kind === 'service'} onPress={() => setKind('service')} /><Chip title="Шукаю майстра" active={kind === 'request'} onPress={() => setKind('request')} /></Row> : null}
         <Field label="НАЗВА" accessibilityLabel="Назва оголошення" placeholder={kind === 'service' ? 'Наприклад, ремонт квартир під ключ' : 'Наприклад, потрібен ремонт ванної'} value={title} onChangeText={setTitle} maxLength={100} />
         <T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>КАТЕГОРІЯ</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 }}>{categories.map(c => <Chip key={c.id} title={c.short} icon={c.icon} active={category === c.id} onPress={() => { setCategory(c.id); setWorkItemsSelected([]); }} />)}</View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 }}>{categories.map(c => <Chip key={c.id} title={c.short} icon={c.icon} active={category === c.id} onPress={() => { setCategory(c.id); setWorkItemsSelected([]); setWorkItemsOpen(false); }} />)}</View>
         <T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>ПЕРЕЛІК РОБІТ</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 }}>{(workItems[category] || []).map(item => <Chip key={item} title={item} active={workItemsSelected.includes(item)} onPress={() => setWorkItemsSelected(items => items.includes(item) ? items.filter(value => value !== item) : [...items, item])} />)}</View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Обрати перелік робіт"
+          onPress={() => setWorkItemsOpen(true)}
+          style={{ minHeight: 54, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 22 }}
+        >
+          <T numberOfLines={1} style={{ flex: 1, color: workItemsSelected.length ? C.text : '#777F6E' }}>
+            {workItemsSelected.length ? (workItemsSelected.length === 1 ? workItemsSelected[0] : `Обрано: ${workItemsSelected.length}`) : 'Обрати роботи'}
+          </T>
+          <Icon name="chevron-down" size={18} color={C.muted} />
+        </Pressable>
         {kind === 'request' ? <View style={{ marginBottom: 22 }}><T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>ТЕРМІНОВІСТЬ</T><Row style={{ gap: 8, flexWrap: 'wrap' }}>{([['urgent','Терміново'],['week','До тижня'],['month','До місяця']] as const).map(([value,title]) => <Chip key={value} title={title} active={urgency === value} onPress={() => setUrgency(value)} />)}</Row></View> : null}
         <Field label="ОПИС РОБІТ" accessibilityLabel="Опис робіт" placeholder={kind === 'service' ? 'Які роботи виконуєте? Що входить у вартість? Як працюєте?' : 'Що потрібно зробити? Вкажіть площу, стан об’єкта та бажані терміни.'} value={description} onChangeText={setDescription} multiline maxLength={5000} />
         <Field label="МІСТО / НАСЕЛЕНИЙ ПУНКТ" accessibilityLabel="Місто" placeholder="Рівне" value={city} onChangeText={setCity} maxLength={80} />
@@ -64,6 +75,26 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
         {error ? <T accessibilityRole="alert" style={{ color: C.danger, marginBottom: 16 }}>{error}</T> : null}
         <Button testID="save-listing" title={id ? 'Зберегти зміни' : store.remote ? 'Опублікувати оголошення' : 'Зберегти оголошення'} icon="arrow-up-right" busy={busy} onPress={() => { void save(); }} />
       </ScrollView>
+      <ChoiceModal title="Перелік робіт" open={workItemsOpen} onClose={() => setWorkItemsOpen(false)}>
+        <View style={{ gap: 8, marginBottom: 20 }}>
+          {(workItems[category] || []).map(item => {
+            const active = workItemsSelected.includes(item);
+            return <Pressable
+              key={item}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: active }}
+              onPress={() => setWorkItemsSelected(items => active ? items.filter(value => value !== item) : [...items, item])}
+              style={{ minHeight: 54, borderRadius: 14, borderWidth: 1, borderColor: active ? C.lime : C.line, backgroundColor: active ? '#222B15' : C.card, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+            >
+              <View style={{ width: 22, height: 22, borderRadius: 7, borderWidth: 1, borderColor: active ? C.lime : C.muted, backgroundColor: active ? C.lime : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                {active ? <Icon name="check" size={15} color={C.dark} /> : null}
+              </View>
+              <T weight={active ? 'medium' : 'regular'} style={{ flex: 1, color: active ? C.text : C.muted }}>{item}</T>
+            </Pressable>;
+          })}
+        </View>
+        <Button title={workItemsSelected.length ? `Готово (${workItemsSelected.length})` : 'Готово'} onPress={() => setWorkItemsOpen(false)} />
+      </ChoiceModal>
     </KeyboardAvoidingView>
   </Page>;
 }
