@@ -14,3 +14,13 @@ export function profileCompletion(p: Profile) {
   const steps = [{ label: 'Ім’я', done: p.name.trim().length >= 2 }, { label: 'Місто', done: p.city.trim().length >= 2 }, { label: 'Про себе', done: p.bio.trim().length >= 20 }, { label: 'Фото профілю', done: Boolean(p.avatar_url) }, ...(p.role === 'professional' ? [{ label: 'Спеціалізації', done: Boolean(p.specialties?.length) }] : [])];
   return { steps, percent: Math.round(100 * steps.filter(s => s.done).length / steps.length) };
 }
+/** den***693@gmail.com — enough to recognise your own address without exposing it on screen. */
+export function maskEmail(email: string) {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return email;
+  const local = email.slice(0, at), domain = email.slice(at);
+  const visible = local.length > 6 ? 3 : local.length > 3 ? 1 : 0;
+  return (visible ? local.slice(0, visible) : local[0]) + '***' + (visible ? local.slice(-visible) : '') + domain;
+}
+/** Short, readable account ID for support conversations. */
+export function shortId(id: string) { return id.replace(/-/g, '').slice(0, 8).toUpperCase(); }

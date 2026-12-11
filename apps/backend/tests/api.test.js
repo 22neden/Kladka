@@ -79,6 +79,19 @@ test(process.env.KLADKA_REAL_MONGO ? 'real MongoDB replica-set API integration' 
    await call('patch','/api/orders/'+order.id+'/status',a.token,{status:'completed'}).expect(200);
    assert.equal((await m.Order.findById(order.id)).status,'completed');
   });
+ await t.test('request owner and offer providers can chat about a closed request',async()=>{
+  await call('post','/api/conversations',a.token,{listing_id:requestListing.id}).expect(400);
+  await call('post','/api/conversations',a.token,{listing_id:requestListing.id,peer_id:a.user.id}).expect(404);
+  const outsider=await signup('d@test.com');
+  await call('post','/api/conversations',a.token,{listing_id:requestListing.id,peer_id:outsider.user.id}).expect(404);
+  const ownerChat=(await call('post','/api/conversations',a.token,{listing_id:requestListing.id,peer_id:b.user.id}).expect(200)).body;
+  assert.deepEqual([ownerChat.participant_a,ownerChat.participant_b].sort(),[a.user.id,b.user.id].sort());
+  // The master with the order reaches the same chat even though the request is closed now.
+  assert.equal((await call('post','/api/conversations',b.token,{listing_id:requestListing.id}).expect(200)).body.id,ownerChat.id);
+  // A master whose offer was rejected can still be contacted by the owner.
+  await call('post','/api/conversations',a.token,{listing_id:requestListing.id,peer_id:c.user.id}).expect(200);
+  await m.Conversation.deleteMany({listing_id:requestListing.id});
+ });
  await t.test('chat idempotency, ownership, messages and sender spoofing',async()=>{
   conv=(await call('post','/api/conversations',b.token,{listing_id:listing.id}).expect(200)).body;
   assert.equal((await call('post','/api/conversations',b.token,{listing_id:listing.id})).body.id,conv.id);

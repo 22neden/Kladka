@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, BackHandler, Easing, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { Tabs, router, type Href } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../../theme';
 import { Button, ChoiceModal, Icon, T, type IconName } from '../../components/UI';
 import { useStore } from '../../state/AppStore';
 import { navigate } from '../../lib/navigation';
 import { otherParticipant } from '../../domain/logic';
+import { ProfileMenu } from '../../components/ProfileMenu';
+import type { Route } from '../../domain/types';
 const items: { name: string; label: string; icon: IconName; test: string }[] = [
   { name: 'index', label: 'Пошук', icon: 'compass', test: 'catalog' },
   { name: 'requests', label: 'Заявки', icon: 'layers', test: 'requests' },
@@ -15,20 +17,20 @@ const items: { name: string; label: string; icon: IconName; test: string }[] = [
   { name: 'profile', label: 'Профіль', icon: 'user', test: 'profile' },
 ];
 type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
-function TabBar({ state }: TabBarProps) {
+function TabBar({ state, menuOpen, onProfile }: TabBarProps & { menuOpen: boolean; onProfile: () => void }) {
   const store = useStore();
   const insets = useSafeAreaInsets();
   const [createOpen, setCreateOpen] = useState(false);
-  const current = state.routes[state.index].name;
+  const current = menuOpen ? 'profile' : state.routes[state.index].name;
   const unread = store.messages.filter(m => {
     const conv = store.conversations.find(c => c.id === m.conversation_id);
     return conv && !store.blocked.includes(otherParticipant(conv, store.profile.id)) && m.sender_id !== store.profile.id && m.created_at > (store.readAt[m.conversation_id] || '');
   }).length;
   return <>
-    <View style={{ backgroundColor: '#151812', borderTopWidth: 1, borderTopColor: C.line, paddingBottom: Math.max(insets.bottom, 12), paddingTop: 10, flexDirection: 'row', alignItems: 'center' }}>
-      {items.map(t => <Pressable key={t.name} testID={'tab-' + t.test} accessibilityRole="tab" accessibilityState={{ selected: current === t.name }} accessibilityLabel={t.label} onPress={() => t.name === 'create' ? setCreateOpen(true) : router.navigate((t.name === 'index' ? '/(tabs)' : `/(tabs)/${t.name}`) as Href)} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
-        <View style={{ height: 34, width: t.name === 'create' ? 48 : 42, backgroundColor: t.name === 'create' ? C.lime : 'transparent', borderRadius: 13, alignItems: 'center', justifyContent: 'center' }}><Icon name={t.icon} size={t.name === 'create' ? 24 : 21} color={t.name === 'create' ? C.dark : current === t.name ? C.lime : C.muted} />{t.name === 'chats' && unread ? <View style={{ position: 'absolute', right: 1, top: 0, borderRadius: 6, width: 7, height: 7, backgroundColor: C.lime }} /> : null}</View>
-        <T weight="medium" style={{ fontSize: 9, lineHeight: 14, color: current === t.name ? C.lime : C.muted }}>{t.label}</T>
+    <View style={{ backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingBottom: Math.max(insets.bottom, 12), paddingTop: 10, flexDirection: 'row', alignItems: 'center' }}>
+      {items.map(t => <Pressable key={t.name} testID={'tab-' + t.test} accessibilityRole="tab" accessibilityState={{ selected: current === t.name }} accessibilityLabel={t.label} onPress={() => t.name === 'create' ? setCreateOpen(true) : t.name === 'profile' ? onProfile() : router.navigate((t.name === 'index' ? '/(tabs)' : `/(tabs)/${t.name}`) as Href)} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
+        <View style={{ height: 34, width: t.name === 'create' ? 48 : 42, backgroundColor: t.name === 'create' ? C.lime : 'transparent', borderRadius: 13, alignItems: 'center', justifyContent: 'center' }}><Icon name={t.icon} size={t.name === 'create' ? 24 : 21} color={t.name === 'create' ? C.dark : current === t.name ? C.accent : C.muted} />{t.name === 'chats' && unread ? <View style={{ position: 'absolute', right: 1, top: 0, borderRadius: 6, width: 7, height: 7, backgroundColor: C.lime }} /> : null}</View>
+        <T weight="medium" style={{ fontSize: 9, lineHeight: 14, color: current === t.name ? C.accent : C.muted }}>{t.label}</T>
       </Pressable>)}
     </View>
     <ChoiceModal title="Що хочете додати?" open={createOpen} onClose={() => setCreateOpen(false)}>
@@ -36,11 +38,52 @@ function TabBar({ state }: TabBarProps) {
     </ChoiceModal>
   </>;
 }
+const easing = Easing.bezier(0.2, 0.8, 0.2, 1);
+const nativeDriver = Platform.OS !== 'web';
 export default function TabsLayout() {
-  return <Tabs tabBar={props => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>
-    <Tabs.Screen name="index" options={{ title: 'Пошук' }} />
-    <Tabs.Screen name="requests" options={{ title: 'Заявки' }} />
-    <Tabs.Screen name="chats" options={{ title: 'Чати' }} />
-    <Tabs.Screen name="profile" options={{ title: 'Профіль' }} />
-  </Tabs>;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuMounted, setMenuMounted] = useState(false);
+  const [progress] = useState(() => new Animated.Value(0));
+  const width = Math.min(useWindowDimensions().width, 520);
+  useEffect(() => {
+    Animated.timing(progress, { toValue: menuOpen ? 1 : 0, duration: menuOpen ? 320 : 240, easing, useNativeDriver: nativeDriver })
+      .start(({ finished }) => { if (finished && !menuOpen) setMenuMounted(false); });
+  }, [menuOpen, progress]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = () => { setMenuOpen(false); return true; };
+    const sub = BackHandler.addEventListener('hardwareBackPress', close);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    if (Platform.OS === 'web') window.addEventListener('keydown', onKey);
+    return () => { sub.remove(); if (Platform.OS === 'web') window.removeEventListener('keydown', onKey); };
+  }, [menuOpen]);
+  const openMenu = () => { setMenuMounted(true); setMenuOpen(true); };
+  // Routes inside the tabs replace the current tab, so the drawer closes; pushed screens open above it and Back returns here.
+  const menuNavigate = (route: Route) => { if (route.name === 'requests' || route.name === 'tabs') setMenuOpen(false); navigate(route); };
+  const appStyle = {
+    flex: 1, overflow: 'hidden' as const,
+    borderRadius: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 32] }),
+    transform: [
+      { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, width * 0.74] }) },
+      { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.84] }) },
+    ],
+  };
+  return <View style={{ flex: 1, backgroundColor: C.shell }}>
+    <Animated.View style={appStyle} aria-hidden={menuOpen} importantForAccessibility={menuOpen ? 'no-hide-descendants' : 'auto'}>
+      <Tabs tabBar={props => <TabBar {...props} menuOpen={menuOpen} onProfile={openMenu} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>
+        <Tabs.Screen name="index" options={{ title: 'Пошук' }} />
+        <Tabs.Screen name="requests" options={{ title: 'Заявки' }} />
+        <Tabs.Screen name="chats" options={{ title: 'Чати' }} />
+        <Tabs.Screen name="profile" options={{ title: 'Профіль' }} />
+      </Tabs>
+      {menuMounted ? <Animated.View style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: C.bg, opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.6] }) }, Platform.OS === 'web' ? ({ backdropFilter: 'blur(6px)' } as object) : null]}>
+        <Pressable accessibilityLabel="Закрити меню профілю" style={{ flex: 1 }} onPress={() => setMenuOpen(false)} />
+      </Animated.View> : null}
+    </Animated.View>
+    {menuMounted ? <Animated.View pointerEvents={menuOpen ? 'box-none' : 'none'} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: width * 0.84, opacity: progress, transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] }) }] }}>
+      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1 }}>
+        <ProfileMenu navigate={menuNavigate} onClose={() => setMenuOpen(false)} />
+      </SafeAreaView>
+    </Animated.View> : null}
+  </View>;
 }

@@ -43,28 +43,30 @@ export function ChatsScreen({ navigate }: { navigate: (route: Route) => void }) 
   const [query, setQuery] = useState('');
   const [onlyUnread, setOnlyUnread] = useState(false);
 
+  const { conversations, messages: allMessages, profiles, listings, blocked, readAt } = store;
+  const myId = store.profile.id;
   const items = useMemo(() => {
     // Один прохід по повідомленнях замість окремого пошуку для кожного чату.
-    const byChat = new Map<string, typeof store.messages>();
-    for (const m of store.messages) {
+    const byChat = new Map<string, typeof allMessages>();
+    for (const m of allMessages) {
       const list = byChat.get(m.conversation_id);
       if (list) list.push(m); else byChat.set(m.conversation_id, [m]);
     }
-    return store.conversations
-      .filter(c => !store.blocked.includes(otherParticipant(c, store.profile.id)))
+    return conversations
+      .filter(c => !blocked.includes(otherParticipant(c, myId)))
       .map(c => {
         const messages = byChat.get(c.id) ?? [];
         return {
           id: c.id,
-          name: store.profiles.find(p => p.id === otherParticipant(c, store.profile.id))?.name || 'Учасник',
-          title: store.listings.find(l => l.id === c.listing_id)?.title || 'Оголошення видалено',
+          name: profiles.find(p => p.id === otherParticipant(c, myId))?.name || 'Учасник',
+          title: listings.find(l => l.id === c.listing_id)?.title || 'Оголошення видалено',
           last: messages[messages.length - 1],
           updated: c.updated_at,
-          unread: messages.filter(m => m.sender_id !== store.profile.id && m.created_at > (store.readAt[c.id] || '')).length,
+          unread: messages.filter(m => m.sender_id !== myId && m.created_at > (readAt[c.id] || '')).length,
         };
       })
       .sort((a, b) => b.updated.localeCompare(a.updated));
-  }, [store.conversations, store.messages, store.profiles, store.listings, store.blocked, store.readAt, store.profile.id]);
+  }, [conversations, allMessages, profiles, listings, blocked, readAt, myId]);
 
   const unreadChats = items.filter(i => i.unread).length;
   const needle = query.trim().toLowerCase();
@@ -84,22 +86,22 @@ export function ChatsScreen({ navigate }: { navigate: (route: Route) => void }) 
     </> : null}
   </View>;
 
-  return <Page><Header title="Повідомлення" right={<T style={{ color: C.lime, fontSize: 12 }}>{items.length} {plural(items.length, 'чат', 'чати', 'чатів')}</T>} />
+  return <Page><Header title="Повідомлення" right={<T style={{ color: C.accent, fontSize: 12 }}>{items.length} {plural(items.length, 'чат', 'чати', 'чатів')}</T>} />
     <FlatList
       data={visible}
       keyExtractor={item => String(item.id)}
       ListHeaderComponent={header}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      refreshControl={<RefreshControl refreshing={store.syncing} onRefresh={() => { void store.refresh(); }} tintColor={C.lime} />}
+      refreshControl={<RefreshControl refreshing={store.syncing} onRefresh={() => { void store.refresh(); }} tintColor={C.accent} />}
       contentContainerStyle={{ padding: 22, paddingBottom: 35 }}
       ListEmptyComponent={<Empty title={searching ? 'Нічого не знайдено' : 'Поки тихо'} body={searching ? 'Змініть запит або покажіть усі чати.' : 'Знайдіть майстра або цікаву заявку й почніть розмову з оголошення.'} icon="message-circle" />}
       renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`Чат: ${item.name}${item.unread ? `, непрочитаних: ${item.unread}` : ''}`} onPress={() => navigate({ name: 'chat', id: item.id })} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 20, borderBottomWidth: 1, borderBottomColor: C.line, opacity: pressed ? 0.7 : 1 })}>
-        <View style={{ height: 50, width: 50, borderRadius: 18, backgroundColor: C.raised, justifyContent: 'center', alignItems: 'center' }}><T weight="bold" style={{ color: C.lime, fontSize: 17 }}>{initials(item.name)}</T></View>
+        <View style={{ height: 50, width: 50, borderRadius: 18, backgroundColor: C.raised, justifyContent: 'center', alignItems: 'center' }}><T weight="bold" style={{ color: C.accent, fontSize: 17 }}>{initials(item.name)}</T></View>
         <View style={{ flex: 1, gap: 5 }}>
           <Row style={{ justifyContent: 'space-between', gap: 8 }}>
             <T weight="bold" style={{ fontSize: 14, flex: 1 }} numberOfLines={1}>{item.name}</T>
-            {item.last ? <T style={{ color: item.unread ? C.lime : C.muted, fontSize: 10 }}>{shortStamp(item.last.created_at)}</T> : null}
+            {item.last ? <T style={{ color: item.unread ? C.accent : C.muted, fontSize: 10 }}>{shortStamp(item.last.created_at)}</T> : null}
           </Row>
           <T style={{ color: C.muted, fontSize: 10 }} numberOfLines={1}>{item.title}</T>
           <T weight={item.unread ? 'bold' : undefined} style={{ color: item.last ? C.text : C.muted, fontSize: 12 }} numberOfLines={1}>{item.last ? (item.last.sender_id === store.profile.id ? 'Ви: ' : '') + (item.last.body || 'Фотографія') : 'Почніть розмову'}</T>
@@ -123,7 +125,7 @@ function PrivateImage({ path, onOpen }: { path: string; onOpen: (uri: string) =>
   }, [path, attempt]);
   if (uri) return <Pressable accessibilityRole="imagebutton" accessibilityLabel="Відкрити фото" onPress={() => onOpen(uri)}><Image source={{ uri }} onError={() => { setUri(null); setFailed(true); }} style={{ width: 215, height: 180, borderRadius: 12 }} resizeMode="cover" /></Pressable>;
   if (failed) return <Pressable accessibilityRole="button" onPress={() => { setFailed(false); setAttempt(a => a + 1); }}><T style={{ color: C.danger, fontSize: 11 }}>Фото недоступне. Натисніть, щоб повторити.</T></Pressable>;
-  return <ActivityIndicator color={C.lime} />;
+  return <ActivityIndicator color={C.accent} />;
 }
 
 type ChatProps = { id: string; navigate: (route: Route) => void; onBack: () => void };
@@ -201,7 +203,7 @@ function ChatView({ id, navigate, onBack }: ChatProps) {
 
   return <Page bottom><Header title={other?.name || 'Учасник'} onBack={onBack} right={<RoundButton icon="more-horizontal" label="Дії з користувачем" onPress={() => setModeration(true)} />} />
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-      {listing ? <Pressable accessibilityRole="button" accessibilityLabel="Відкрити оголошення" onPress={() => navigate({ name: 'listing', id: listing.id })} style={{ paddingHorizontal: 22, paddingVertical: 12, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line }}><Row style={{ gap: 10 }}><Icon name="layers" size={16} color={C.lime} /><T numberOfLines={1} style={{ fontSize: 12, flex: 1 }}>{listing.title}</T><Icon name="arrow-up-right" size={15} color={C.muted} /></Row></Pressable> : null}
+      {listing ? <Pressable accessibilityRole="button" accessibilityLabel="Відкрити оголошення" onPress={() => navigate({ name: 'listing', id: listing.id })} style={{ paddingHorizontal: 22, paddingVertical: 12, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line }}><Row style={{ gap: 10 }}><Icon name="layers" size={16} color={C.accent} /><T numberOfLines={1} style={{ fontSize: 12, flex: 1 }}>{listing.title}</T><Icon name="arrow-up-right" size={15} color={C.muted} /></Row></Pressable> : null}
       <View style={{ flex: 1 }}>
         <ScrollView
           ref={scroll}
@@ -225,8 +227,8 @@ function ChatView({ id, navigate, onBack }: ChatProps) {
             const grouped = !newDay && previous?.sender_id === m.sender_id && m.id !== firstUnreadId;
             return <React.Fragment key={m.id}>
               {newDay ? <T style={{ color: C.muted, fontSize: 11, textAlign: 'center', marginTop: 16, marginBottom: 4 }}>{dayLabel(m.created_at)}</T> : null}
-              {m.id === firstUnreadId ? <T weight="bold" style={{ color: C.lime, fontSize: 11, textAlign: 'center', marginTop: 12 }}>Нові повідомлення</T> : null}
-              <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '86%', marginTop: grouped ? 4 : 12, padding: 14, backgroundColor: mine ? '#323F21' : C.card, borderRadius: 18, borderBottomRightRadius: mine ? 5 : 18, borderBottomLeftRadius: mine ? 18 : 5, gap: 8 }}>
+              {m.id === firstUnreadId ? <T weight="bold" style={{ color: C.accent, fontSize: 11, textAlign: 'center', marginTop: 12 }}>Нові повідомлення</T> : null}
+              <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '86%', marginTop: grouped ? 4 : 12, padding: 14, backgroundColor: mine ? C.accentSoft : C.card, borderRadius: 18, borderBottomRightRadius: mine ? 5 : 18, borderBottomLeftRadius: mine ? 18 : 5, gap: 8 }}>
                 {m.image_path ? <PrivateImage path={m.image_path} onOpen={setPhoto} /> : null}
                 {m.body ? <T selectable style={{ fontSize: 14, lineHeight: 23 }}>{m.body}</T> : null}
                 <T style={{ color: C.muted, fontSize: 9, lineHeight: 13, textAlign: 'right' }}>{timeLabel(m.created_at)}</T>

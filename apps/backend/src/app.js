@@ -173,8 +173,14 @@ function createApp(c,sendMail) {
   res.json(wire(updated));
  });
  app.post('/api/conversations',auth,async(req,res)=>{
-  const l=await visibleListing(req.body.listing_id,req.user._id);if(l.owner_id===req.user._id)fail(400,'Це ваше оголошення.');
-  const pair=[req.user._id,l.owner_id].sort(),query={participant_a:pair[0],participant_b:pair[1],listing_id:l._id};let v;
+  const l=await visibleListing(req.body.listing_id,req.user._id);let peer=l.owner_id;
+  if(l.owner_id===req.user._id){
+   // The request owner may start a chat with a master who sent an offer or holds the order.
+   if(!req.body.peer_id)fail(400,'Це ваше оголошення.');peer=text(req.body.peer_id,1,80);
+   if(peer===req.user._id||!await m.Offer.exists({request_id:l._id,provider_id:peer})&&!await m.Order.exists({request_id:l._id,provider_id:peer}))fail(404,'Майстер недоступний для чату.');
+   if(await isBlocked(req.user._id,peer))fail(403,'Надсилання заборонено через блокування.');
+  }
+  const pair=[req.user._id,peer].sort(),query={participant_a:pair[0],participant_b:pair[1],listing_id:l._id};let v;
   try{v=await m.Conversation.findOneAndUpdate(query,{$setOnInsert:query},{upsert:true,new:true});}catch(e){if(e.code!==11000)throw e;v=await m.Conversation.findOne(query);}res.json(wire(v));
  });
  app.post('/api/conversations/:id/messages',auth,async(req,res)=>{

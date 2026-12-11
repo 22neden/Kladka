@@ -20,7 +20,7 @@ type Store = State & {
   toggleFavorite: (id: string) => Promise<void>;
   saveProfile: (profile: Profile) => Promise<void>;
   email: string; saveSettings: (settings: AccountSettings) => Promise<void>;
-  openConversation: (listing: Listing) => Promise<string>;
+  openConversation: (listing: Listing, peerId?: string) => Promise<string>;
   sendMessage: (id: string, body: string, image?: string) => Promise<void>;
   markRead: (id: string) => Promise<void>;
   submitOffer: (requestId: string, offer: { message: string; price: number; unit: string }) => Promise<Offer>;
@@ -161,20 +161,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (hasBackend) await api('/api/settings', { method: 'PATCH', body: clean });
     setState(s => ({ ...s, settings: clean }));
   }
-  async function openConversation(listing: Listing) {
+  async function openConversation(listing: Listing, peerId?: string) {
     const uid = stateRef.current.profile.id;
-    if (listing.owner_id === uid) throw new Error('Це ваше оголошення. Його можна редагувати у профілі.');
-    if (stateRef.current.blocked.includes(listing.owner_id)) throw new Error('Спочатку розблокуйте цього користувача у профілі.');
-    const existing = stateRef.current.conversations.find(c => c.listing_id === listing.id && [c.participant_a, c.participant_b].includes(listing.owner_id));
+    // Without peerId the chat is with the listing owner; the owner passes peerId to reach a master who sent an offer.
+    const peer = peerId || listing.owner_id;
+    if (peer === uid) throw new Error('Це ваше оголошення. Його можна редагувати у профілі.');
+    if (stateRef.current.blocked.includes(peer)) throw new Error('Спочатку розблокуйте цього користувача у профілі.');
+    const existing = stateRef.current.conversations.find(c => c.listing_id === listing.id && [c.participant_a, c.participant_b].includes(peer) && [c.participant_a, c.participant_b].includes(uid));
     if (existing) return existing.id;
     let id = createUuid();
     if (hasBackend) {
-      const data = await api<Conversation>('/api/conversations', { method: 'POST', body: { listing_id: listing.id } });
+      const data = await api<Conversation>('/api/conversations', { method: 'POST', body: peerId ? { listing_id: listing.id, peer_id: peerId } : { listing_id: listing.id } });
       id = data.id;
       await refresh();
     } else {
       const now = new Date().toISOString();
-      const c: Conversation = { id, participant_a: uid, participant_b: listing.owner_id, listing_id: listing.id, created_at: now, updated_at: now };
+      const c: Conversation = { id, participant_a: uid, participant_b: peer, listing_id: listing.id, created_at: now, updated_at: now };
       setState(s => ({ ...s, conversations: [c, ...s.conversations] }));
     }
     return id;

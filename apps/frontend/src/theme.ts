@@ -1,15 +1,27 @@
+// Light fintech palette. `lime` is the bright accent FILL (with `dark` text on it);
+// `accent` is the readable green for text and icons on light surfaces (WCAG AA ≥ 4.5:1).
 export const C = {
-  bg: '#10120F',
-  card: '#1C1F19',
-  raised: '#252920',
-  line: '#34382F',
-  text: '#F2F3EB',
-  muted: '#A6AC9C',
-  lime: '#D4FA65',
-  dark: '#161C0B',
-  danger: '#FF9E91',
+  bg: '#F4F5F1',
+  card: '#FFFFFF',
+  raised: '#EEF1EA',
+  line: '#E1E5DA',
+  text: '#0D120B',
+  body: '#363D31',
+  muted: '#5F685A',
+  placeholder: '#7D8577',
+  lime: '#22D65A',
+  accent: '#087A2E',
+  accentSoft: '#E4F8E9',
+  accentLine: '#A8E6BA',
+  dark: '#06240F',
+  danger: '#C2412F',
+  dangerSoft: '#FCEAE6',
   white: '#FFFFFF',
+  backdrop: '#0D120B66',
+  shell: '#E9ECE4',
 };
+/** Soft card shadow (RN `boxShadow` works on web, iOS and Android new architecture). */
+export const shadow = { soft: '0 10px 30px rgba(13, 18, 11, 0.07)', lift: '0 18px 44px rgba(13, 18, 11, 0.12)', glow: '0 12px 32px rgba(34, 214, 90, 0.35)' };
 export const fonts = { regular: 'Manrope_400Regular', medium: 'Manrope_500Medium', bold: 'Manrope_700Bold', display: 'Manrope_800ExtraBold' };
 export const categories = [
   { id: 'demolition', title: 'Підготовчі та демонтажні роботи', short: 'Демонтаж', icon: 'trash-2' },

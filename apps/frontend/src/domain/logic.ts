@@ -1,12 +1,23 @@
-import type { CategoryId, Listing, ListingKind, NewListing } from './types';
+import type { CategoryId, Listing, ListingKind, NewListing, Profile } from './types';
 
-export type Filters = { query: string; city: string; category: CategoryId | 'all'; minPrice: string; maxPrice: string; urgency: 'any' | 'urgent' | 'week' | 'month'; sort: 'newest' | 'price' };
-export const emptyFilters: Filters = { query: '', city: '', category: 'all', minPrice: '', maxPrice: '', urgency: 'any', sort: 'newest' };
-export function filterListings(listings: Listing[], kind: ListingKind | null, filters: Filters, blocked: string[] = []) {
+/** Additional search criteria; the master-related ones apply to services only. */
+export type Extra = 'photos' | 'priced' | 'fresh' | 'available' | 'experienced';
+export type Filters = { query: string; city: string; category: CategoryId | 'all'; workItems: string[]; minPrice: string; maxPrice: string; urgency: 'any' | 'urgent' | 'week' | 'month'; extras: Extra[]; sort: 'newest' | 'price' };
+export const emptyFilters: Filters = { query: '', city: '', category: 'all', workItems: [], minPrice: '', maxPrice: '', urgency: 'any', extras: [], sort: 'newest' };
+const WEEK = 7 * 86400000;
+export const EXPERIENCED_YEARS = 5;
+/**
+ * Work items match when the listing has at least one selected item, so ticking more works widens the search.
+ * `profiles` is needed only for the master-related extras; `now` is a parameter to keep the function pure.
+ */
+export function filterListings(listings: Listing[], kind: ListingKind | null, filters: Filters, blocked: string[] = [], profiles: Profile[] = [], now = Date.now()) {
   const q = filters.query.trim().toLocaleLowerCase('uk');
   const city = filters.city.trim().toLocaleLowerCase('uk');
   const max = Number(filters.maxPrice.replace(',', '.'));
   const min = Number(filters.minPrice.replace(',', '.'));
+  const extras = new Set(filters.extras || []);
+  const works = filters.workItems || [];
+  const owner = (id: string) => profiles.find(p => p.id === id);
   return listings.filter(l =>
     l.status === 'active' &&
     (!l.moderation_status || l.moderation_status === 'approved') &&
@@ -15,9 +26,15 @@ export function filterListings(listings: Listing[], kind: ListingKind | null, fi
     (!q || [l.title, l.description, l.team_name, ...(l.work_items || [])].join(' ').toLocaleLowerCase('uk').includes(q)) &&
     (!city || l.city.toLocaleLowerCase('uk') === city) &&
     (filters.category === 'all' || l.category === filters.category) &&
+    (!works.length || works.some(w => l.work_items?.includes(w))) &&
     (!filters.minPrice || (l.price !== null && l.price >= min)) &&
     (!filters.maxPrice || (l.price !== null && l.price <= max)) &&
-    (filters.urgency === 'any' || l.urgency === filters.urgency)
+    (filters.urgency === 'any' || (l.kind === 'request' && l.urgency === filters.urgency)) &&
+    (!extras.has('photos') || l.images.length > 0) &&
+    (!extras.has('priced') || l.price !== null) &&
+    (!extras.has('fresh') || now - new Date(l.created_at).getTime() <= WEEK) &&
+    (!extras.has('available') || (l.kind === 'service' && owner(l.owner_id)?.availability !== 'busy' && Boolean(owner(l.owner_id)))) &&
+    (!extras.has('experienced') || (l.kind === 'service' && (owner(l.owner_id)?.experience_years ?? 0) >= EXPERIENCED_YEARS))
   ).sort((a, b) => filters.sort === 'price'
     ? (a.price ?? Infinity) - (b.price ?? Infinity) || b.created_at.localeCompare(a.created_at)
     : b.created_at.localeCompare(a.created_at));

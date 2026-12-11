@@ -90,7 +90,7 @@ function fill(w, label, value) {
   await pause(80);
   await click(w, 'Зберегти профіль');
   await waitFor(() => w.document.getElementById('root').textContent.includes('Тестовий Майстер'), 'profile saved');
-  await click(w, 'Переглянути мій профіль');
+  await click(w, 'Публічний профіль');
   await waitFor(() => w.document.getElementById('root').textContent.includes('Досвід: 7 р.'), 'public profile');
   await click(w, 'Назад');
   await click(w, 'Налаштування акаунта');

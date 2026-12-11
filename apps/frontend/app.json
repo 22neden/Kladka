@@ -6,8 +6,8 @@
     "scheme": "onlyconstructions",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#10120F",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F4F5F1",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.onlyconstructions.app",
@@ -20,7 +20,7 @@
       "package": "com.onlyconstructions.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#10120F"
+        "backgroundColor": "#F4F5F1"
       },
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
@@ -30,8 +30,8 @@
       "favicon": "./assets/favicon.png",
       "name": "Kladka.UA",
       "shortName": "Kladka.UA",
-      "themeColor": "#10120F",
-      "backgroundColor": "#10120F",
+      "themeColor": "#F4F5F1",
+      "backgroundColor": "#F4F5F1",
       "output": "single"
     },
     "plugins": [
@@ -50,7 +50,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#10120F",
+          "backgroundColor": "#F4F5F1",
           "image": "./assets/icon.png",
           "imageWidth": 110
         }

@@ -1,61 +1,14 @@
 import React, { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { C, categories } from '../theme';
-import { Button, Chip, ChoiceModal, Divider, Empty, Field, Header, Icon, ListingCard, Notice, Page, Row, T, type IconName } from '../components/UI';
+import { Button, Chip, Divider, Empty, Field, Header, Icon, ListingCard, Notice, Page, Row, T } from '../components/UI';
+import { ProfileMenu } from '../components/ProfileMenu';
 import { useStore } from '../state/AppStore';
-import { initials } from '../domain/logic';
 import { pickPhoto } from '../lib/photos';
-import { profileCompletion } from '../domain/profile';
 import type { Profile, Route } from '../domain/types';
-function MenuItem({ icon, title, subtitle, onPress, danger = false }: { icon: IconName; title: string; subtitle?: string; onPress: () => void; danger?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={{ paddingVertical: 18, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: C.line }}><View style={{ width: 37, height: 37, borderRadius: 12, backgroundColor: C.raised, justifyContent: 'center', alignItems: 'center' }}><Icon name={icon} color={danger ? C.danger : C.lime} size={18} /></View><View style={{ flex: 1, gap: 4 }}><T weight="bold" style={{ color: danger ? C.danger : C.text, fontSize: 14 }}>{title}</T>{subtitle ? <T style={{ color: C.muted, fontSize: 11 }}>{subtitle}</T> : null}</View><Icon name="chevron-right" size={17} color={C.muted} /></Pressable>;
-}
+/** Full-page fallback for the /profile URL; the Profile tab opens the same menu as a side drawer. */
 export function ProfileScreen({ navigate }: { navigate: (route: Route) => void }) {
-  const store = useStore();
-  const [confirm, setConfirm] = useState<'logout' | 'delete' | 'blocks' | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [confirmText, setConfirmText] = useState('');
-  const completion = profileCompletion(store.profile);
-  const mine = store.listings.filter(l => l.owner_id === store.profile.id);
-  async function act() {
-    setBusy(true); setError('');
-    try { if (confirm === 'delete') await store.deleteAccount(); else await store.signOut(); setConfirm(null); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setBusy(false); }
-  }
-  return <Page><Header title="Мій профіль" />
-    <ScrollView contentContainerStyle={{ padding: 22, paddingBottom: 40 }}>
-      <View style={{ backgroundColor: C.card, borderRadius: 25, padding: 22, gap: 20 }}>
-        <Row style={{ gap: 16 }}><View style={{ width: 64, height: 64, backgroundColor: C.lime, borderRadius: 22, justifyContent: 'center', alignItems: 'center' }}><>{store.profile.avatar_url ? <Image source={{ uri: store.profile.avatar_url }} style={{ width: 64, height: 64, borderRadius: 22 }} /> : <T weight="display" style={{ color: C.dark, fontSize: 23 }}>{initials(store.profile.name)}</T>}</></View><View style={{ flex: 1, gap: 6 }}><T weight="bold" style={{ fontSize: 21, lineHeight: 27 }}>{store.profile.name}</T><Row style={{ gap: 5 }}><Icon name="map-pin" size={12} color={C.muted} /><T style={{ color: C.muted, fontSize: 12 }}>{store.profile.city || 'Додайте місто'}</T></Row></View></Row>
-        <T style={{ color: C.muted, fontSize: 12 }}>{store.profile.role === 'professional' ? 'Майстер / представник бригади' : 'Замовник'} · можна замовляти й надавати послуги</T>
-        <View style={{ gap: 8 }}><Row style={{ justifyContent: 'space-between' }}><T style={{ color: C.muted, fontSize: 12 }}>Заповнення профілю</T><T style={{ color: C.lime }}>{completion.percent}%</T></Row><View style={{ height: 5, backgroundColor: C.line, borderRadius: 3 }}><View style={{ width: `${completion.percent}%`, height: 5, borderRadius: 3, backgroundColor: C.lime }} /></View><T style={{ color: C.muted, fontSize: 11 }}>{completion.steps.filter(s => !s.done).map(s => s.label).join(' · ') || 'Профіль заповнено. Це не перевірка особи.'}</T></View>
-        <Button title="Редагувати профіль" icon="edit-2" variant="secondary" onPress={() => navigate({ name: 'editProfile' })} />
-      </View>
-      <Row style={{ marginTop: 20, marginBottom: 10, gap: 12 }}>
-        {[{ n: mine.length, label: 'Оголошень' }, { n: store.favorites.length, label: 'В обраному' }, { n: store.conversations.length, label: 'Розмов' }].map(metric => <View key={metric.label} style={{ flex: 1, paddingVertical: 18, borderRadius: 17, backgroundColor: C.card, alignItems: 'center', gap: 4 }}><T weight="display" style={{ color: C.lime, fontSize: 26, lineHeight: 34 }}>{metric.n}</T><T style={{ color: C.muted, fontSize: 10 }}>{metric.label}</T></View>)}
-      </Row>
-      <MenuItem icon="user" title="Переглянути мій профіль" subtitle="Так вас бачать інші користувачі" onPress={() => navigate({ name: 'publicProfile', id: store.profile.id })} />
-      <MenuItem icon="settings" title="Налаштування акаунта" subtitle="Контакти, новини та безпека" onPress={() => navigate({ name: 'settings' })} />
-      <MenuItem icon="layers" title="Моя активність" subtitle="Заявки, пропозиції та замовлення" onPress={() => navigate({ name: 'requests' })} />
-      <MenuItem icon="heart" title="Обране" subtitle="Майстри й проєкти, які ви зберегли" onPress={() => navigate({ name: 'favorites' })} />
-      <MenuItem icon="shield" title="Заблоковані користувачі" subtitle={store.blocked.length ? String(store.blocked.length) + ' користувачів' : 'Список порожній'} onPress={() => setConfirm('blocks')} />
-      <MenuItem icon="info" title="Про застосунок і дані" subtitle="Режим роботи, приватність і підтримка" onPress={() => navigate({ name: 'about' })} />
-      <MenuItem icon="log-out" title="Вийти" onPress={() => { setError(''); setConfirm('logout'); }} />
-      <MenuItem icon="trash-2" title="Видалити обліковий запис" danger onPress={() => { setError(''); setConfirmText(''); setConfirm('delete'); }} />
-      <View style={{ marginTop: 24 }}><Notice lime>{store.remote ? 'Підключено до сервісу. Профіль і дані синхронізуються між вашими пристроями.' : 'Локальна версія. Дані зберігаються на цьому пристрої та не синхронізуються.'}</Notice></View>
-      <T style={{ color: C.muted, textAlign: 'center', fontSize: 10 }}>KLADKA.UA · v1.2.0</T>
-    </ScrollView>
-    <ChoiceModal title={confirm === 'blocks' ? 'Заблоковані користувачі' : confirm === 'delete' ? 'Видалення облікового запису' : 'Вийти з застосунку?'} open={Boolean(confirm)} onClose={() => setConfirm(null)}>
-      {confirm === 'blocks' ? store.blocked.length ? store.blocked.map(id => <View key={id} style={{ gap: 12, marginBottom: 20 }}><T weight="bold">{store.profiles.find(p => p.id === id)?.name || 'Користувач'}</T><Button title="Розблокувати" variant="secondary" onPress={async () => { try { await store.unblock(id); } catch (e) { setError(String(e)); } }} /></View>) : <Empty title="Список порожній" body="Тут з’являтимуться заблоковані користувачі." icon="shield" /> :
-        <View style={{ gap: 18 }}>
-          <T style={{ color: C.muted }}>{confirm === 'delete' ? store.remote ? 'Профіль, ваші оголошення, фото та переписка будуть видалені. Скасувати цю дію неможливо.' : 'Ваші локальні оголошення, обране, фото та переписка будуть видалені. Приклади можна буде відкрити заново.' : 'Ваші збережені дані залишаться. Ви зможете повернутися пізніше.'}</T>
-          {confirm === 'delete' ? <Field label="Для підтвердження введіть ВИДАЛИТИ" value={confirmText} onChangeText={setConfirmText} autoCapitalize="characters" placeholder="ВИДАЛИТИ" /> : null}
-          <Button title={confirm === 'delete' ? 'Видалити назавжди' : 'Вийти'} variant={confirm === 'delete' ? 'danger' : 'primary'} busy={busy} disabled={confirm === 'delete' && confirmText !== 'ВИДАЛИТИ'} onPress={() => { void act(); }} />
-        </View>}
-      {error ? <T style={{ color: C.danger, marginTop: 16 }}>{error}</T> : null}
-    </ChoiceModal>
-  </Page>;
+  return <Page bottom><ProfileMenu navigate={navigate} /></Page>;
 }
 export function EditProfileScreen({ onBack }: { onBack: () => void }) {
   const store = useStore();
@@ -65,7 +18,7 @@ export function EditProfileScreen({ onBack }: { onBack: () => void }) {
   async function photo() { setBusy(true); setError(''); try { const uri = await pickPhoto(); if (uri) setDraft(p => ({ ...p, avatar_url: uri })); } catch { setError('Не вдалося відкрити фотографію.'); } finally { setBusy(false); } }
   async function save() { setBusy(true); setError(''); try { await store.saveProfile(draft); onBack(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } }
   return <Page bottom><Header title="Редагування профілю" onBack={onBack} /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22 }}>
-    <Row style={{ gap: 16, marginBottom: 24 }}>{draft.avatar_url ? <Image source={{ uri: draft.avatar_url }} style={{ width: 72, height: 72, borderRadius: 24 }} /> : <Icon name="user" size={44} color={C.lime} />}<Button title="Змінити фото" variant="secondary" busy={busy} onPress={() => { void photo(); }} />{draft.avatar_url ? <Pressable accessibilityRole="button" accessibilityLabel="Прибрати фото" disabled={busy} onPress={() => setDraft(p => ({ ...p, avatar_url: '' }))}><Icon name="x" color={C.muted} /></Pressable> : null}</Row>
+    <Row style={{ gap: 16, marginBottom: 24 }}>{draft.avatar_url ? <Image source={{ uri: draft.avatar_url }} style={{ width: 72, height: 72, borderRadius: 24 }} /> : <Icon name="user" size={44} color={C.accent} />}<Button title="Змінити фото" variant="secondary" busy={busy} onPress={() => { void photo(); }} />{draft.avatar_url ? <Pressable accessibilityRole="button" accessibilityLabel="Прибрати фото" disabled={busy} onPress={() => setDraft(p => ({ ...p, avatar_url: '' }))}><Icon name="x" color={C.muted} /></Pressable> : null}</Row>
     <Field label="ІМ’Я АБО НАЗВА КОМАНДИ" accessibilityLabel="Ім’я профілю" value={draft.name} maxLength={80} onChangeText={name => setDraft(p => ({ ...p, name }))} />
     <Field label="МІСТО / НАСЕЛЕНИЙ ПУНКТ" accessibilityLabel="Місто профілю" value={draft.city} maxLength={80} onChangeText={city => setDraft(p => ({ ...p, city }))} />
     <T weight="bold" style={{ color: C.muted, marginBottom: 12, fontSize: 12 }}>Я ПЕРЕВАЖНО</T><Row style={{ gap: 8, marginBottom: 24 }}><Chip title="Замовляю роботи" active={draft.role === 'customer'} onPress={() => setDraft(p => ({ ...p, role: 'customer' }))} /><Chip title="Надаю послуги" active={draft.role === 'professional'} onPress={() => setDraft(p => ({ ...p, role: 'professional' }))} /></Row>

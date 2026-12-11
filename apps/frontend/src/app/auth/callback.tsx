@@ -11,5 +11,5 @@ export default function CallbackRoute() {
     if (!code) { if (!error_description) router.replace('/'); return; }
     completeOAuthCode(code).then(() => router.replace('/(tabs)')).catch(e => setError(e.message));
   }, [code, error_description]);
-  return <View style={{ flex: 1, justifyContent: 'center', padding: 26, gap: 20 }}>{error ? <><T style={{ color: C.danger }}>{error}</T><Button title="Повернутися до входу" onPress={() => router.replace('/')} /></> : <ActivityIndicator color={C.lime} />}</View>;
+  return <View style={{ flex: 1, justifyContent: 'center', padding: 26, gap: 20 }}>{error ? <><T style={{ color: C.danger }}>{error}</T><Button title="Повернутися до входу" onPress={() => router.replace('/')} /></> : <ActivityIndicator color={C.accent} />}</View>;
 }

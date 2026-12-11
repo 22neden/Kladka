@@ -51,7 +51,7 @@ const server = http.createServer((req, res) => {
   await click('Зберегти профіль');
   await page.getByText('Тестовий Майстер', { exact: true }).waitFor();
   await page.screenshot({ path: require('node:os').tmpdir() + '/kladka-profile.png', fullPage: true });
-  await click('Переглянути мій профіль');
+  await click('Публічний профіль');
   await page.getByText('Досвід: 7 р. · зі слів користувача', { exact: true }).waitFor();
   await click('Назад');
   await click('Налаштування акаунта');

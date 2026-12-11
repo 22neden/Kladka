@@ -1,10 +1,10 @@
 // DOM smoke test of the exported web bundle. Does not replace an iPhone device test.
-const { JSDOM, VirtualConsole, requestInterceptor } = require('../Kladka.UA/node_modules/jsdom');
+const { JSDOM, VirtualConsole, requestInterceptor } = require('../apps/frontend/node_modules/jsdom');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const root = path.resolve(__dirname, '../Kladka.UA/dist-api');
+const root = path.resolve(__dirname, '../apps/frontend/dist-api');
 const errors = [];
 function createWindow(cache) {
   const virtualConsole = new VirtualConsole();
@@ -49,8 +49,8 @@ function fill(w, label, value) {
   el.dispatchEvent(new w.Event('input', { bubbles: true }));
   el.dispatchEvent(new w.Event('change', { bubbles: true }));
 }
-const {installMemoryRepository} = require('../backend/tests/memory-repository');
-const {createApp} = require('../backend/src/app');
+const {installMemoryRepository} = require('../apps/backend/tests/memory-repository');
+const {createApp} = require('../apps/backend/src/app');
 (async () => {
  installMemoryRepository();
  const mail=[];

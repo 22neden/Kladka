@@ -31,7 +31,7 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
     catch { setError('Не вдалося відкрити фотографію. Перевір доступ до фототеки.'); }
   }
   async function save() {
-    const draft: NewListing = { title, description, kind, category, city, price: price.trim() ? Number(price.replace(',', '.')) : null, unit: kind === 'request' ? 'об’єкт' : unit, images, team_name: kind === 'service' ? team.trim() || store.profile.name : '', work_items: workItemsSelected, urgency };
+    const draft: NewListing = { title, description, kind, category, city, price: price.trim() ? Number(price.replace(',', '.')) : null, unit: kind === 'request' ? 'об’єкт' : unit, images, team_name: kind === 'service' ? team.trim() || store.profile.name : '', work_items: workItemsSelected, urgency: kind === 'request' ? urgency : undefined };
     const validation = validateListing(draft);
     if (validation) { setError(validation); return; }
     setBusy(true); setError('');
@@ -55,7 +55,7 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
           onPress={() => setWorkItemsOpen(true)}
           style={{ minHeight: 54, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 22 }}
         >
-          <T numberOfLines={1} style={{ flex: 1, color: workItemsSelected.length ? C.text : '#777F6E' }}>
+          <T numberOfLines={1} style={{ flex: 1, color: workItemsSelected.length ? C.text : C.placeholder }}>
             {workItemsSelected.length ? (workItemsSelected.length === 1 ? workItemsSelected[0] : `Обрано: ${workItemsSelected.length}`) : 'Обрати роботи'}
           </T>
           <Icon name="chevron-down" size={18} color={C.muted} />
@@ -69,7 +69,7 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
         <Row style={{ justifyContent: 'space-between', marginBottom: 14 }}><T weight="bold" style={{ color: C.muted, fontSize: 12 }}>ФОТОГРАФІЇ</T><T style={{ color: C.muted, fontSize: 11 }}>{images.length} / 6</T></Row>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, marginBottom: 20 }}>
           {images.map((uri, i) => <View key={uri + i} style={{ width: 100, height: 110, borderRadius: 14, overflow: 'hidden' }}><Image source={imageSource(uri)} style={{ width: '100%', height: '100%' }} /><Pressable accessibilityRole="button" accessibilityLabel={'Видалити фото ' + (i + 1)} onPress={() => setImages(p => p.filter((_, j) => j !== i))} style={{ position: 'absolute', right: 5, top: 5, borderRadius: 12, padding: 5, backgroundColor: C.bg }}><Icon name="x" size={14} /></Pressable></View>)}
-          {images.length < 6 ? <Pressable accessibilityRole="button" accessibilityLabel="Додати фото" onPress={() => { void photo(); }} style={{ width: 100, height: 110, backgroundColor: C.card, borderWidth: 1, borderStyle: 'dashed', borderColor: C.line, borderRadius: 14, justifyContent: 'center', alignItems: 'center', gap: 8 }}><Icon name="plus" color={C.lime} /><T style={{ fontSize: 10, color: C.muted }}>Додати</T></Pressable> : null}
+          {images.length < 6 ? <Pressable accessibilityRole="button" accessibilityLabel="Додати фото" onPress={() => { void photo(); }} style={{ width: 100, height: 110, backgroundColor: C.card, borderWidth: 1, borderStyle: 'dashed', borderColor: C.line, borderRadius: 14, justifyContent: 'center', alignItems: 'center', gap: 8 }}><Icon name="plus" color={C.accent} /><T style={{ fontSize: 10, color: C.muted }}>Додати</T></Pressable> : null}
         </ScrollView>
         <Notice>{store.remote ? 'Оголошення надійде на перевірку. Після схвалення його побачать інші користувачі. Додавайте власні фото та правдиву інформацію.' : 'Це оголошення збережеться лише на вашому пристрої. Після підключення сервісу можна буде публікувати для всіх.'}</Notice>
         {error ? <T accessibilityRole="alert" style={{ color: C.danger, marginBottom: 16 }}>{error}</T> : null}
@@ -84,9 +84,9 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
               accessibilityRole="checkbox"
               accessibilityState={{ checked: active }}
               onPress={() => setWorkItemsSelected(items => active ? items.filter(value => value !== item) : [...items, item])}
-              style={{ minHeight: 54, borderRadius: 14, borderWidth: 1, borderColor: active ? C.lime : C.line, backgroundColor: active ? '#222B15' : C.card, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+              style={{ minHeight: 54, borderRadius: 14, borderWidth: 1, borderColor: active ? C.lime : C.line, backgroundColor: active ? C.accentSoft : C.card, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
             >
-              <View style={{ width: 22, height: 22, borderRadius: 7, borderWidth: 1, borderColor: active ? C.lime : C.muted, backgroundColor: active ? C.lime : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 22, height: 22, borderRadius: 7, borderWidth: 1, borderColor: active ? C.accent : C.muted, backgroundColor: active ? C.lime : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                 {active ? <Icon name="check" size={15} color={C.dark} /> : null}
               </View>
               <T weight={active ? 'medium' : 'regular'} style={{ flex: 1, color: active ? C.text : C.muted }}>{item}</T>
