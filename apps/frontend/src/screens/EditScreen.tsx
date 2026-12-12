@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { C, categories, workItems } from '../theme';
 import { Button, Chip, ChoiceModal, Field, Header, Icon, Notice, Page, Row, T } from '../components/UI';
+import { CityField } from '../components/LocationPicker';
 import { useStore } from '../state/AppStore';
 import type { CategoryId, ListingKind, NewListing } from '../domain/types';
 import { pickPhoto } from '../lib/photos';
@@ -62,7 +63,7 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
         </Pressable>
         {kind === 'request' ? <View style={{ marginBottom: 22 }}><T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>ТЕРМІНОВІСТЬ</T><Row style={{ gap: 8, flexWrap: 'wrap' }}>{([['urgent','Терміново'],['week','До тижня'],['month','До місяця']] as const).map(([value,title]) => <Chip key={value} title={title} active={urgency === value} onPress={() => setUrgency(value)} />)}</Row></View> : null}
         <Field label="ОПИС РОБІТ" accessibilityLabel="Опис робіт" placeholder={kind === 'service' ? 'Які роботи виконуєте? Що входить у вартість? Як працюєте?' : 'Що потрібно зробити? Вкажіть площу, стан об’єкта та бажані терміни.'} value={description} onChangeText={setDescription} multiline maxLength={5000} />
-        <Field label="МІСТО / НАСЕЛЕНИЙ ПУНКТ" accessibilityLabel="Місто" placeholder="Рівне" value={city} onChangeText={setCity} maxLength={80} />
+        <CityField label="МІСТО / НАСЕЛЕНИЙ ПУНКТ" accessibilityLabel="Місто" value={city} onChange={setCity} />
         {kind === 'service' ? <Field label="НАЗВА БРИГАДИ АБО ВАШЕ ІМ’Я" placeholder={store.profile.name} value={team} onChangeText={setTeam} maxLength={100} /> : null}
         <Field label={kind === 'service' ? 'ЦІНА ВІД, ₴' : 'ОРІЄНТОВНИЙ БЮДЖЕТ, ₴'} accessibilityLabel="Ціна" placeholder="Залиште порожнім, якщо договірна" value={price} onChangeText={setPrice} keyboardType="decimal-pad" maxLength={12} />
         {kind === 'service' ? <View style={{ marginBottom: 24 }}><T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>ОДИНИЦЯ ВИМІРЮВАННЯ</T><Row style={{ gap: 8, flexWrap: 'wrap' }}>{['м²', 'точка', 'год', 'об’єкт', 'м.п.'].map(u => <Chip key={u} title={u} active={unit === u} onPress={() => setUnit(u)} />)}</Row></View> : null}

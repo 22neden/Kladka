@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { C, categories, cities, workItems } from '../theme';
+import { C, categories, workItems } from '../theme';
 import { Button, Chip, ChoiceModal, Empty, Field, Icon, ListingCard, Notice, Page, RoundButton, Row, T } from '../components/UI';
+import { LocationPicker } from '../components/LocationPicker';
 import { EXPERIENCED_YEARS, emptyFilters, filterListings, type Extra, type Filters } from '../domain/logic';
 import type { ListingKind, Route } from '../domain/types';
 import { useStore } from '../state/AppStore';
@@ -94,7 +95,7 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
   const [draft, setDraft] = useState<Filters>({ ...emptyFilters });
   const [filterOpen, setFilterOpen] = useState(false);
   const [cityOpen, setCityOpen] = useState(false);
-  const [citySearch, setCitySearch] = useState('');
+  const [draftCityOpen, setDraftCityOpen] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const [allWorks, setAllWorks] = useState(false);
   const listRef = useRef<FlatList>(null);
@@ -132,6 +133,9 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
     return new Map((workItems[draft.category] || []).map(item => [item, base.filter(l => l.work_items?.includes(item)).length]));
   }, [filterOpen, store.listings, store.blocked, store.profiles, activeKind, draft]);
 
+  // Міста оголошень для лічильників біля районів та областей (решта фільтрів уже врахована).
+  const placeCities = useMemo(() => cityOpen || filterOpen ? filterListings(store.listings, activeKind, { ...normalizePrices(filterOpen ? draft : applied), city: '' }, store.blocked, store.profiles).map(l => l.city) : [], [cityOpen, filterOpen, store.listings, store.blocked, store.profiles, activeKind, draft, applied]);
+
   // Скільки знайдеться, якщо прибрати місто (для порожнього стану).
   const countEverywhere = useMemo(() => applied.city && !listings.length ? filterListings(store.listings, activeKind, { ...applied, city: '' }, store.blocked, store.profiles).length : 0, [applied, listings.length, store.listings, store.blocked, store.profiles, activeKind]);
 
@@ -141,12 +145,8 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
   const modalFilterCount = [hasPrice, filters.urgency !== 'any', filters.sort !== 'newest', filters.workItems.length > 0, filters.extras.length > 0].filter(Boolean).length;
   const draftWorks = draft.category === 'all' ? [] : workItems[draft.category] || [];
   const shownWorks = allWorks ? draftWorks : draftWorks.slice(0, WORKS_PREVIEW);
-  const draftCities = draft.city && !cities.includes(draft.city) ? [draft.city, ...cities] : cities;
   const category = categories.find(c => c.id === filters.category);
   const draftSwapped = normalizePrices(draft) !== draft;
-  const search = citySearch.trim();
-  const matchingCities = cities.filter(c => c.toLowerCase().includes(search.toLowerCase()));
-  const exactCity = cities.some(c => c.toLowerCase() === search.toLowerCase());
 
   const patch = (changes: Partial<Filters>) => setFilters(f => ({ ...f, ...changes }));
   // Перелік робіт залежить від виду робіт, тож зміна категорії скидає відмічені роботи.
@@ -165,13 +165,11 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
   function openFilter() {
     setDraft({ ...filters });
     setAllWorks(false);
+    setDraftCityOpen(false);
     setFilterOpen(true);
   }
 
-  function closeCity() {
-    setCityOpen(false);
-    setCitySearch('');
-  }
+  const closeCity = () => setCityOpen(false);
 
   function chooseCity(city: string) {
     patch({ city });
@@ -284,12 +282,7 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
     </View>
 
     <ChoiceModal title="Де шукаємо?" open={cityOpen} onClose={closeCity}>
-      <Field label="Місто або населений пункт" value={citySearch} onChangeText={setCitySearch} placeholder="Наприклад, Рівне" />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginBottom: 18 }}>
-        <Chip title="Уся Україна" active={!filters.city} onPress={() => chooseCity('')} />
-        {matchingCities.map(city => <Chip key={city} title={city} active={filters.city === city} onPress={() => chooseCity(city)} />)}
-      </View>
-      {search.length >= 2 && !exactCity ? <Button title={'Шукати: ' + search} onPress={() => chooseCity(search)} /> : null}
+      <LocationPicker value={filters.city} cities={placeCities} onChange={chooseCity} />
     </ChoiceModal>
 
     <ChoiceModal title="Уточнимо пошук" open={filterOpen} onClose={() => setFilterOpen(false)}>
@@ -314,10 +307,12 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
       <Notice>Звертайте увагу на одиниці: ціна за м², точку та весь об’єкт відрізняється. Остаточний кошторис погоджується з майстром.</Notice>
 
       <SheetTitle title="Розташування" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
-        <Chip title="Уся Україна" icon="globe" active={!draft.city} onPress={() => patchDraft({ city: '' })} />
-        {draftCities.map(city => <Chip key={city} title={city} icon={draft.city === city ? 'map-pin' : undefined} active={draft.city === city} onPress={() => patchDraft({ city: draft.city === city ? '' : city })} />)}
-      </ScrollView>
+      <Pressable accessibilityRole="button" accessibilityLabel="Обрати розташування" accessibilityState={{ expanded: draftCityOpen }} aria-expanded={draftCityOpen} onPress={() => setDraftCityOpen(v => !v)} style={{ minHeight: 54, borderRadius: 14, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Icon name={draft.city ? 'map-pin' : 'globe'} size={16} color={C.accent} />
+        <T weight="medium" numberOfLines={1} style={{ flex: 1 }}>{draft.city || 'Уся Україна'}</T>
+        <Icon name={draftCityOpen ? 'chevron-up' : 'chevron-down'} size={18} color={C.muted} />
+      </Pressable>
+      {draftCityOpen ? <View style={{ marginTop: 16 }}><LocationPicker value={draft.city} cities={placeCities} onChange={city => { patchDraft({ city }); setDraftCityOpen(false); }} /></View> : null}
 
       {!service ? <>
         <View style={{ height: 1, backgroundColor: C.line, marginVertical: 20 }} />

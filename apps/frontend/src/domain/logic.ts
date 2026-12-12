@@ -1,4 +1,5 @@
 import type { CategoryId, Listing, ListingKind, NewListing, Profile } from './types';
+import { matchesPlace } from './places';
 
 /** Additional search criteria; the master-related ones apply to services only. */
 export type Extra = 'photos' | 'priced' | 'fresh' | 'available' | 'experienced';
@@ -12,7 +13,6 @@ export const EXPERIENCED_YEARS = 5;
  */
 export function filterListings(listings: Listing[], kind: ListingKind | null, filters: Filters, blocked: string[] = [], profiles: Profile[] = [], now = Date.now()) {
   const q = filters.query.trim().toLocaleLowerCase('uk');
-  const city = filters.city.trim().toLocaleLowerCase('uk');
   const max = Number(filters.maxPrice.replace(',', '.'));
   const min = Number(filters.minPrice.replace(',', '.'));
   const extras = new Set(filters.extras || []);
@@ -24,7 +24,7 @@ export function filterListings(listings: Listing[], kind: ListingKind | null, fi
     (!kind || l.kind === kind) &&
     !blocked.includes(l.owner_id) &&
     (!q || [l.title, l.description, l.team_name, ...(l.work_items || [])].join(' ').toLocaleLowerCase('uk').includes(q)) &&
-    (!city || l.city.toLocaleLowerCase('uk') === city) &&
+    matchesPlace(l.city, filters.city) &&
     (filters.category === 'all' || l.category === filters.category) &&
     (!works.length || works.some(w => l.work_items?.includes(w))) &&
     (!filters.minPrice || (l.price !== null && l.price >= min)) &&
