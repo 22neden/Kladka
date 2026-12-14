@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { C } from '../theme';
 import { Button, ChoiceModal, Empty, Field, Icon, RoundButton, Row, T, type IconName } from './UI';
 import { useStore } from '../state/AppStore';
 import { maskEmail, profileCompletion, shortId } from '../domain/profile';
 import type { Route } from '../domain/types';
+import { API_URL } from '../lib/api';
+import { APP_VERSION } from '../lib/version';
 
 function MenuLink({ icon, title, badge, onPress }: { icon: IconName; title: string; badge?: number; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}>
@@ -74,6 +76,7 @@ export function ProfileMenu({ navigate, onClose }: { navigate: (route: Route) =>
         <MenuLink icon="heart" title="Обране" badge={store.favorites.length || undefined} onPress={() => navigate({ name: 'favorites' })} />
         <MenuLink icon="slash" title="Заблоковані користувачі" onPress={() => { setError(''); setConfirm('blocks'); }} />
         <MenuLink icon="life-buoy" title="Підтримка та дані" onPress={() => navigate({ name: 'about' })} />
+        {store.admin ? <MenuLink icon="shield" title="Адміністративна панель" onPress={() => { Linking.openURL(API_URL + '/admin').catch(() => setError('Не вдалося відкрити панель. Відкрийте адресу сервера з /admin у браузері.')); }} /> : null}
       </View>
 
       <View style={{ flex: 1, minHeight: 24 }} />
@@ -81,7 +84,7 @@ export function ProfileMenu({ navigate, onClose }: { navigate: (route: Route) =>
       <Pressable accessibilityRole="button" accessibilityLabel="Видалити обліковий запис" onPress={() => { setError(''); setConfirmText(''); setConfirm('delete'); }} style={{ marginTop: 14, alignSelf: 'flex-start' }}>
         <T style={{ color: C.danger, fontSize: 12 }}>Видалити обліковий запис</T>
       </Pressable>
-      <T style={{ color: C.muted, fontSize: 10, marginTop: 14 }}>KLADKA.UA · v1.2.0{Platform.OS === 'web' ? ' · web' : ''}{store.remote ? '' : ' · локально'}</T>
+      <T style={{ color: C.muted, fontSize: 10, marginTop: 14 }}>KLADKA.UA · v{APP_VERSION}{Platform.OS === 'web' ? ' · web' : ''}{store.remote ? '' : ' · локально'}</T>
     </ScrollView>
 
     <ChoiceModal title={confirm === 'blocks' ? 'Заблоковані користувачі' : confirm === 'delete' ? 'Видалення облікового запису' : 'Вийти з застосунку?'} open={Boolean(confirm)} onClose={() => setConfirm(null)}>

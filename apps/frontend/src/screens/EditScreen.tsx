@@ -9,6 +9,7 @@ import type { CategoryId, ListingKind, NewListing } from '../domain/types';
 import { pickPhoto } from '../lib/photos';
 import { imageSource } from '../lib/media';
 import { validateListing } from '../domain/logic';
+import { units } from '../domain/search';
 
 export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { id?: string; initialKind?: ListingKind; onBack: () => void; onSaved: (id: string) => void }) {
   const store = useStore();
@@ -47,6 +48,7 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22, paddingBottom: 40 }}>
         <T weight="display" style={{ fontSize: 29, lineHeight: 36, marginBottom: 10 }}>{kind === 'service' ? 'Покажіть, що\nви вмієте.' : 'Знайдіть людей\nдля вашої ідеї.'}</T>
         <T style={{ color: C.muted, marginBottom: 24 }}>Чим більше деталей, тим легше знайти одне одного.</T>
+        {existing?.moderation_status === 'rejected' && existing.moderation_note ? <Notice>{`Чому відхилили: ${existing.moderation_note}`}</Notice> : null}
         {!id ? <Row style={{ gap: 10, marginBottom: 24 }}><Chip title="Пропоную послуги" active={kind === 'service'} onPress={() => setKind('service')} /><Chip title="Шукаю майстра" active={kind === 'request'} onPress={() => setKind('request')} /></Row> : null}
         <Field label="НАЗВА" accessibilityLabel="Назва оголошення" placeholder={kind === 'service' ? 'Наприклад, ремонт квартир під ключ' : 'Наприклад, потрібен ремонт ванної'} value={title} onChangeText={setTitle} maxLength={100} />
         <T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>ВИД І ПЕРЕЛІК РОБІТ</T>
@@ -63,7 +65,7 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
         <CityField label="МІСТО / НАСЕЛЕНИЙ ПУНКТ" accessibilityLabel="Місто" value={city} onChange={setCity} />
         {kind === 'service' ? <Field label="НАЗВА БРИГАДИ АБО ВАШЕ ІМ’Я" placeholder={store.profile.name} value={team} onChangeText={setTeam} maxLength={100} /> : null}
         <Field label={kind === 'service' ? 'ЦІНА ВІД, ₴' : 'ОРІЄНТОВНИЙ БЮДЖЕТ, ₴'} accessibilityLabel="Ціна" placeholder="Залиште порожнім, якщо договірна" value={price} onChangeText={setPrice} keyboardType="decimal-pad" maxLength={12} />
-        {kind === 'service' ? <View style={{ marginBottom: 24 }}><T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>ОДИНИЦЯ ВИМІРЮВАННЯ</T><Row style={{ gap: 8, flexWrap: 'wrap' }}>{['м²', 'точка', 'год', 'об’єкт', 'м.п.'].map(u => <Chip key={u} title={u} active={unit === u} onPress={() => setUnit(u)} />)}</Row></View> : null}
+        {kind === 'service' ? <View style={{ marginBottom: 24 }}><T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>ОДИНИЦЯ ВИМІРЮВАННЯ</T><Row style={{ gap: 8, flexWrap: 'wrap' }}>{units.map(u => <Chip key={u} title={u} active={unit === u} onPress={() => setUnit(u)} />)}</Row></View> : null}
         <Row style={{ justifyContent: 'space-between', marginBottom: 14 }}><T weight="bold" style={{ color: C.muted, fontSize: 12 }}>ФОТОГРАФІЇ</T><T style={{ color: C.muted, fontSize: 11 }}>{images.length} / 6</T></Row>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, marginBottom: 20 }}>
           {images.map((uri, i) => <View key={uri + i} style={{ width: 100, height: 110, borderRadius: 14, overflow: 'hidden' }}><Image source={imageSource(uri)} style={{ width: '100%', height: '100%' }} /><Pressable accessibilityRole="button" accessibilityLabel={'Видалити фото ' + (i + 1)} onPress={() => setImages(p => p.filter((_, j) => j !== i))} style={{ position: 'absolute', right: 5, top: 5, borderRadius: 12, padding: 5, backgroundColor: C.bg }}><Icon name="x" size={14} /></Pressable></View>)}

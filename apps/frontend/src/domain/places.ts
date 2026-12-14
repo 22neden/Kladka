@@ -99,6 +99,36 @@ export function matchesPlace(listingCity: string, chosen: string) {
     (!actual.areas.length || !wanted.areas.length || actual.areas.some(a => wanted.areas.some(b => overlaps(a, b))));
 }
 
+/**
+ * The same rule as `matchesPlace`, split for a database index: a listing stores `placeKeys` of its city
+ * and is found when it has at least one of `placeCriteria` of the chosen place.
+ */
+export function placeKeys(city: string) {
+  if (!city.trim()) return [];
+  const { kind, name, areas: known } = resolve(city);
+  const keys = known.flatMap(a => [`область:${a.region}`, ...(a.raion ? [`район:${a.raion}`] : [])]);
+  if (kind === 'city') keys.push(`місто:${name}`, ...(known.length ? known.flatMap(a => [`місто:${name}|${a.region}`, `місто:${name}|${a.region}|${a.raion ?? ''}`]) : [`місто:${name}|?`]));
+  return [...new Set(keys)];
+}
+export function placeCriteria(chosen: string): string[] | null {
+  if (!chosen.trim()) return null;
+  const { kind, name, areas: known } = resolve(chosen);
+  if (kind === 'region') return [`область:${known[0].region}`];
+  if (kind === 'raion') return [`район:${known[0].raion}`];
+  if (!known.length) return [`місто:${name}`];
+  return [`місто:${name}|?`, ...known.flatMap(a => a.raion ? [`місто:${name}|${a.region}|${a.raion}`, `місто:${name}|${a.region}|`] : [`місто:${name}|${a.region}`])];
+}
+
+const metropolitan: Record<string, string> = { 'Київ': 'Київська область', 'Севастополь': 'Автономна Республіка Крим' };
+/** 3 — the same place, 2 — the same raion, 1 — the same region, 0 — far away or unknown. */
+export function closeness(a: string, b: string) {
+  if (!a.trim() || !b.trim()) return 0;
+  const x = resolve(a), y = resolve(b);
+  if (x.kind === 'city' && matchesPlace(b, a)) return 3;
+  const share = (key: (area: Area) => string | undefined) => x.areas.some(p => y.areas.some(q => key(p) !== undefined && key(p) === key(q)));
+  return share(p => p.raion) ? 2 : share(p => metropolitan[p.region] ?? p.region) ? 1 : 0;
+}
+
 /** True when the raion (or at least the region) of this text is known. */
 export const isKnownPlace = (text: string) => resolve(text).areas.length > 0;
 export const regionOf = (text: string) => text.trim() ? resolve(text).areas[0]?.region ?? '' : '';

@@ -1,5 +1,15 @@
 import { router } from 'expo-router';
+import { useSyncExternalStore } from 'react';
 import type { Route } from '../domain/types';
+
+/** A search opened from another screen. `n` tells apart two equal requests made one after another. */
+export type WantedSearch = Omit<Extract<Route, { name: 'search' }>, 'name'> & { n: number };
+let wanted: WantedSearch | null = null;
+const watchers = new Set<() => void>();
+const watch = (notify: () => void) => { watchers.add(notify); return () => { watchers.delete(notify); }; };
+const wantedNow = () => wanted;
+export const useWantedSearch = () => useSyncExternalStore(watch, wantedNow, wantedNow);
+
 export function navigate(route: Route) {
   switch (route.name) {
     case 'listing': router.push({ pathname: '/listing/[id]', params: { id: route.id } }); break;
@@ -8,9 +18,14 @@ export function navigate(route: Route) {
     case 'favorites': case 'mine': router.push({ pathname: '/saved', params: { kind: route.name } }); break;
     case 'editProfile': router.push('/profile-edit'); break;
     case 'settings': router.push('/settings'); break;
-    case 'publicProfile': router.push({ pathname: '/member/[id]', params: { id: route.id } }); break;
+    case 'publicProfile': router.push({ pathname: '/member/[id]', params: { id: route.id, ...(route.request ? { request: route.request } : {}) } }); break;
     case 'about': router.push('/about'); break;
     case 'requests': router.push('/(tabs)/requests'); break;
+    case 'search':
+      wanted = { kind: route.kind, category: route.category, city: route.city, n: (wanted?.n ?? 0) + 1 };
+      watchers.forEach(notify => notify());
+      router.dismissTo('/(tabs)');
+      break;
     default: router.replace('/(tabs)');
   }
 }

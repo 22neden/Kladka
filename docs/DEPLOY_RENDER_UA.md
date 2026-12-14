@@ -1,10 +1,11 @@
-# Доступ без ноутбука: Atlas + Render + вебверсія Expo
+# Платформа в хмарі: Atlas + Render
 
-Ціль: стабільна HTTPS-адреса, яку ви й друг відкриваєте в Safari/Chrome. Код залишається Expo. Ця інструкція не публікує iOS-збірку в App Store.
+Ціль: одна HTTPS-адреса, на якій працюють сайт (`/`), API (`/api`) та адмінпанель (`/admin`). До неї ж звертаються Android та iOS. Збірка мобільних застосунків описана окремо: [MOBILE_UA.md](MOBILE_UA.md).
 
 ## 1. Підготуйте репозиторій
 Створіть приватний GitHub-репозиторій і завантажте ВМІСТ папки KLADKA. У корені репозиторію мають бути apps/backend/, apps/frontend/, render.yaml, package.json. Якщо завантажити ще одну зовнішню папку KLADKA, шляхи в Render не співпадуть.
-Не завантажуйте .env, node_modules, .expo, dist, dist-api. Кореневий .gitignore уже виключає їх. Перед комітом перевірте перелік файлів. Архів готової версії не містить паролів із вашого завантаження.
+Не завантажуйте .env, node_modules, .expo, dist, dist-api. Кореневий .gitignore уже виключає їх. Перед комітом перевірте перелік файлів.
+Папка `apps/backend/public` має бути в репозиторії: це готовий сайт. Після змін у застосунку оновіть її командою `npm.cmd run build:web`.
 
 ## 2. Підготуйте Atlas
 В Atlas використайте наявний Free cluster. Database Access: створіть/використайте користувача лише з readWrite для бази kladka. Пароль, який раніше публікували в чаті, замініть.
@@ -29,14 +30,16 @@ Environment:
 - NODE_ENV=production
 - MONGODB_URI=ваш повний секретний URI
 - AUTH_SECRET=випадковий секрет 32+ символів; згенеруйте локально командою нижче
-- APP_ORIGINS=точна HTTPS-адреса вебверсії (додасте після кроку 4; тимчасово може бути http://localhost:8081)
-- OAUTH_REDIRECTS=https://ВАШ-WEB.onrender.com/auth/callback,onlyconstructions://auth/callback
+- APP_ORIGINS=адреси сайту, розміщеного окремо, наприклад на Netlify. Для сайту на адресі самого сервера змінна не потрібна
+- OAUTH_REDIRECTS=https://ВАШ-API.onrender.com/auth/callback,onlyconstructions://auth/callback
 - MAIL_MODE=resend
 - RESEND_API_KEY=ваш ключ Resend (для справжніх листів)
 - MAIL_FROM=адреса дозволеного відправника
-- TERMS_URL=адреса опублікованих Умов
+- TERMS_URL=https://ВАШ-API.onrender.com/terms (сторінка вже є на сервері; прочитайте її або вкажіть адресу власних Умов). Без https-адреси реєстрація закрита
 - TERMS_VERSION=2026-11-15 (або ваша версія документа)
 - MODERATION_MODE=manual
+- ADMIN_EMAILS=email тих, хто має доступ до адмінпанелі, через кому: [ADMIN_UA.md](ADMIN_UA.md)
+- SUPPORT_EMAIL=контакт для сторінки /privacy
 
 Генерація AUTH_SECRET, у будь-якому терміналі з Node:
 ```powershell
@@ -46,8 +49,14 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 PORT встановлює Render; не прив’язуйте сервер лише до localhost. Код уже слухає 0.0.0.0.
 
 Після створення сервісу скопіюйте його outbound IP ranges в Atlas Network Access і за потреби натисніть Redeploy. У Logs має бути «MongoDB підключено». Відкрийте https://ВАШ-API.onrender.com/health — очікується {"ok":true}. Якщо Mongo недоступна, сервер не повідомляє фальшивий успішний запуск.
+На цій самій адресі вже є сайт, `/admin`, `/terms` і `/privacy`. Крок 4 можна пропустити.
 
-## 4. Розгорніть вебверсію
+### Нова версія на сервері
+Render розгортає кожен push у `main`, якщо в Settings → Auto-Deploy вибрано On Commit. Інакше на сторінці Deploys натисніть Manual Deploy → Deploy latest commit.
+Яка версія зараз на сайті, показує `https://ВАШ-API.onrender.com/build.txt`: вміст має збігатися з файлом `apps/backend/public/build.txt` у репозиторії.
+Після переходу з v1.2 сервер сам готує наявні оголошення й профілі до нового пошуку. У Logs з’явиться рядок «Пошуковий індекс». База лишається сумісною, нічого видаляти не треба.
+
+## 4. Необов’язково: окрема адреса для сайту
 Render → New → Static Site → той самий репозиторій.
 
 | Поле | Значення |
@@ -59,9 +68,8 @@ Render → New → Static Site → той самий репозиторій.
 Environment (ці значення не секретні й потрапляють у вебкод):
 - NODE_VERSION=24
 - EXPO_PUBLIC_API_URL=https://ВАШ-API.onrender.com
-- EXPO_PUBLIC_TERMS_URL=той самий URL, що TERMS_URL на сервері
-- EXPO_PUBLIC_PRIVACY_URL=ваш URL політики приватності
 - EXPO_PUBLIC_SUPPORT_EMAIL=ваш контакт
+- EXPO_PUBLIC_TERMS_URL та EXPO_PUBLIC_PRIVACY_URL потрібні, лише якщо документи опубліковано не на сервері
 
 Redirects/Rewrites: Source /* → Destination /index.html → Action Rewrite. Це потрібно для прямого відкриття /auth/callback і інших маршрутів.
 Після створення скопіюйте фактичну адресу вебверсії в APP_ORIGINS та OAUTH_REDIRECTS API, збережіть налаштування. APP_ORIGINS — origin без / наприкінці; кілька значень через кому. Встановлювати CORS '*' замість цього не потрібно.
@@ -72,7 +80,7 @@ Redirects/Rewrites: Source /* → Destination /index.html → Action Rewrite. Ц
 ## 5. Перевірте реальні акаунти
 1. Відкрийте вебадресу на ноутбуці, зареєструйте A, отримайте справжній лист, введіть код.
 2. Заповніть профіль, додайте оголошення.
-3. Схваліть оголошення в Atlas або командою модерації (docs/MONGODB_UA.md).
+3. Схваліть оголошення в адмінпанелі: [ADMIN_UA.md](ADMIN_UA.md).
 4. Відкрийте вебадресу на телефоні/іншому браузері, створіть B. Не використовуйте спільний акаунт.
 5. Перевірте оголошення, чат, фото, блокування, відновлення і видалення тестового акаунта.
 6. Закрийте VS Code і вимкніть ноутбук. Вебадреса має відкриватися; API може потребувати часу на пробудження.
@@ -85,7 +93,7 @@ Render Free засинає після 15 хвилин без трафіку; п�
 
 ## Google/Facebook та iOS
 OAuth налаштовується окремо за docs/MONGODB_UA.md. Email-вхід достатній для першого тесту повного сценарію. Соціальний вхід у Expo Go на фізичному телефоні не підтримується цим проєктом; використайте вебверсію або власну development build.
-Для встановленого iOS-застосунку, TestFlight/App Store/Ad Hoc потрібен окремий процес підписування й відповідний Apple-акаунт. Безкоштовне вебпосилання працює через браузер. Apple guideline 4.8 щодо приватного альтернативного входу потрібно перевірити перед магазинним релізом.
+Без ключів Google і Facebook їхніх кнопок на екрані входу немає. Збірка й публікація для Android та iPhone: [MOBILE_UA.md](MOBILE_UA.md).
 
 Офіційні джерела, перевірені 15.11.2026:
 - https://render.com/docs/free

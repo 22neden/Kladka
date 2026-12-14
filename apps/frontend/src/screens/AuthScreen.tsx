@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, View } 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { C } from '../theme';
 import { T, Button, Icon, Row, Notice, Field } from '../components/UI';
-import { signIn } from '../lib/backend';
+import { loginProviders, signIn, type LoginProvider } from '../lib/backend';
 import { authError, resendConfirmation, confirmEmail, emailLogin, emailSignup, requireTerms, termsUrl } from '../lib/emailAuth';
 import { passwordRules, validEmail } from '../lib/authValidation';
 import { RecoveryModal } from '../components/RecoveryModal';
@@ -58,6 +58,8 @@ export function AuthScreen() {
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
   const [visible, setVisible] = useState(false);
+  const [providers, setProviders] = useState<LoginProvider[]>([]);
+  useEffect(() => { let alive = true; void loginProviders().then(list => { if (alive) setProviders(list); }); return () => { alive = false; }; }, []);
   const [news, setNews] = useState(false);
   const [code, setCode] = useState('');
   const register = mode === 'register';
@@ -138,8 +140,8 @@ export function AuthScreen() {
           {mode === 'confirm' ? <Button title="Повернутися до входу" variant="secondary" disabled={Boolean(busy)} style={{ marginTop: 12 }} onPress={() => switchMode('login')} /> : null}
         </View>
         {mode !== 'confirm' ? <>
-          {!register ? <><Row style={{ gap: 12 }}><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /><T style={{ color: C.muted, fontSize: 12 }}>або продовжити через</T><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /></Row>
-          <View style={{ gap: 10 }}>{(['google', 'facebook'] as const).map(provider => <Button key={provider} title={provider === 'google' ? 'Google' : 'Facebook'} icon={provider === 'google' ? 'log-in' : 'facebook'} variant="secondary" busy={busy === provider} disabled={Boolean(busy)} onPress={() => { void run(provider, async () => { requireTerms(); await signIn(provider); }); }} />)}</View></> : null}
+          {!register && providers.length ? <><Row style={{ gap: 12 }}><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /><T style={{ color: C.muted, fontSize: 12 }}>або продовжити через</T><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /></Row>
+          <View style={{ gap: 10 }}>{providers.map(provider => <Button key={provider} title={provider === 'google' ? 'Google' : 'Facebook'} icon={provider === 'google' ? 'log-in' : 'facebook'} variant="secondary" busy={busy === provider} disabled={Boolean(busy)} onPress={() => { void run(provider, async () => { requireTerms(); await signIn(provider); }); }} />)}</View></> : null}
           <T style={{ fontSize: 12, lineHeight: 19, color: C.muted, textAlign: 'center' }}>Створюючи профіль на Kladka.UA, ви погоджуєтеся з{' '}<T accessibilityRole="link" onPress={() => { void openTerms(); }} style={{ color: C.accent, fontSize: 12, textDecorationLine: 'underline' }}>Умовами використання</T>.</T>
         </> : null}
         {!store.remote ? <><Button testID="enter-local" title="Відкрити локальну версію" variant="secondary" disabled={Boolean(busy)} onPress={store.enterLocal} /><Notice>Локальний перегляд доступний без акаунта. Реєстрація та вхід запрацюють після підключення сервісу.</Notice></> : null}

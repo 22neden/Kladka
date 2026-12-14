@@ -10,4 +10,4 @@ for(const folder of ['apps/backend','apps/frontend']) {
  else source=source.replace(/^EXPO_PUBLIC_API_URL=$/m,'EXPO_PUBLIC_API_URL=http://localhost:3000');
  fs.writeFileSync(target,source,{mode:0o600});console.log('Створено '+folder+'/.env');
 }
-console.log('Заповніть apps/backend/.env: MONGODB_URI та TERMS_URL. У apps/frontend/.env задайте адресу API й той самий EXPO_PUBLIC_TERMS_URL. Для iPhone замініть localhost на IPv4 ноутбука.');
+console.log('Заповніть у apps/backend/.env: MONGODB_URI — адреса бази, ADMIN_EMAILS — email тих, хто має доступ до адмінпанелі. Щоб відкрити застосунок на телефоні, замініть localhost на IPv4 комп’ютера в обох файлах. Спробувати все без налаштувань: npm run demo.');

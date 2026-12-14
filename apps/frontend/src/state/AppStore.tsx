@@ -4,14 +4,16 @@ import { createUuid } from '../lib/uuid';
 import { AppState, Platform } from 'react-native';
 import { api, hasBackend, loadSession, onSession, logout, setSession, type ApiUser as User } from '../lib/api';
 import { initialLocalData, sampleProfiles } from '../data';
-import type { AccountSettings, Conversation, Listing, ListingStatus, LocalData, Message, NewListing, Offer, Order, OrderStatus, Profile } from '../domain/types';
+import type { AccountSettings, Conversation, Listing, ListingStatus, LocalData, Message, NewListing, Offer, Order, OrderStatus, Profile, Review } from '../domain/types';
 import { otherParticipant, validateListing } from '../domain/logic';
 import { uploadPhoto } from '../lib/backend';
 import { validateProfile } from '../domain/profile';
 import { clearLocalPhotos } from '../lib/photos';
+import { forgetAll, knownNow } from './known';
 
 const CACHE_KEY = 'only-constructions.workspace.v1';
-type State = LocalData & { profiles: Profile[] };
+/** On a connected server `listings` are only those that concern the person: own, saved, from chats and orders. The rest comes from the search. */
+type State = LocalData & { profiles: Profile[]; reviews: Review[]; admin?: boolean };
 type Store = State & {
   ready: boolean; entered: boolean; remote: boolean; syncing: boolean; error: string | null;
   enterLocal: () => void; refresh: () => Promise<void>; clearError: () => void;
@@ -27,6 +29,8 @@ type Store = State & {
   updateOfferStatus: (offerId: string, status: 'rejected' | 'withdrawn') => Promise<void>;
   acceptOffer: (offerId: string) => Promise<Order>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
+  saveReview: (orderId: string, review: { rating: number; text: string }) => Promise<void>;
+  deleteReview: (orderId: string) => Promise<void>;
   report: (listingId: string | null, userId: string, reason: string) => Promise<void>;
   block: (userId: string) => Promise<void>; unblock: (userId: string) => Promise<void>;
   signOut: () => Promise<void>; deleteAccount: () => Promise<void>;
@@ -37,7 +41,8 @@ export function useStore() {
   if (!store) throw new Error('AppProvider missing');
   return store;
 }
-function fresh(): State { return { ...initialLocalData(), profiles: sampleProfiles }; }
+function fresh(): State { return { ...initialLocalData(), reviews: [], profiles: sampleProfiles }; }
+const withItem = <V extends { id: string }>(list: V[], item: V | undefined) => !item || list.some(x => x.id === item.id) ? list : [...list, item];
 function emptyRemote(): State { return { ...fresh(), profile: { id: '', name: '', city: '', bio: '', role: 'customer' }, profiles: [], listings: [], conversations: [], messages: [], offers: [], orders: [], favorites: [], blocked: [], readAt: {}, settings: { phone: '', newsletter_opt_in: false } }; }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -51,6 +56,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state);
   useLayoutEffect(() => { stateRef.current = state; }, [state]);
   const loadSequence = useRef(0);
+  const received = useRef('');
   const persistQueue = useRef(Promise.resolve());
   const remote = hasBackend;
 
@@ -58,7 +64,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (hasBackend) {
       const update = (session: Awaited<ReturnType<typeof loadSession>>) => {
         const nextUser = session?.user || null;
-        if (nextUser?.id !== userRef.current?.id) { loadSequence.current++; setState(emptyRemote()); setError(null); }
+        if (nextUser?.id !== userRef.current?.id) { loadSequence.current++; received.current = ''; forgetAll(); setState(emptyRemote()); setError(null); }
         userRef.current = nextUser; setUser(nextUser); setEntered(Boolean(session)); setReady(true);
       };
       const unsubscribe = onSession(update);
@@ -90,9 +96,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSyncing(true);
     const task = (async () => {
       try {
-        const next = await api<State>('/api/workspace');
+        const next = await api<State>('/api/workspace?scope=own');
         if (sequence !== loadSequence.current || uid !== userRef.current?.id) return;
-        setState(next); setError(null);
+        // Опитування йде кожні 10 с. Якщо нічого не змінилося, екрани не перемальовуємо.
+        const text = JSON.stringify(next);
+        if (text !== received.current) { received.current = text; setState({ ...emptyRemote(), ...next }); }
+        setError(null);
       } catch (e) { if (sequence === loadSequence.current) setError(e instanceof Error ? e.message : String(e)); }
       finally { if (sequence === loadSequence.current) setSyncing(false); }
     })();
@@ -141,7 +150,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   async function toggleFavorite(id: string) {
     const exists = stateRef.current.favorites.includes(id);
     if (hasBackend) await api('/api/favorites/' + id, { method: exists ? 'DELETE' : 'PUT' });
-    setState(s => ({ ...s, favorites: exists ? s.favorites.filter(f => f !== id) : [...s.favorites, id] }));
+    received.current = '';
+    // Збережене з пошуку одразу кладемо до своїх, щоб воно з’явилося в «Обраному» без очікування.
+    const listing = exists ? undefined : knownNow().listings.get(id);
+    const owner = listing && knownNow().profiles.get(listing.owner_id);
+    setState(s => ({ ...s, favorites: exists ? s.favorites.filter(f => f !== id) : [...s.favorites, id], listings: withItem(s.listings, listing), profiles: withItem(s.profiles, owner) }));
   }
   async function saveProfile(profile: Profile) {
     if (profile.id !== stateRef.current.profile.id) throw new Error('Чужий профіль недоступний для редагування.');
@@ -149,9 +162,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (invalid) throw new Error(invalid);
     let avatar_url = profile.avatar_url || '';
     if (avatar_url && !/^https?:/.test(avatar_url) && hasBackend) avatar_url = await uploadPhoto(avatar_url, profile.id, 'portfolio');
-    const clean = { ...profile, name: profile.name.trim(), city: profile.city.trim(), bio: profile.bio.trim(), avatar_url,
-      specialties: profile.specialties || [], experience_years: profile.experience_years || 0, availability: profile.availability || 'available' };
-    if (hasBackend) await api('/api/profile', { method: 'PATCH', body: clean });
+    const team = profile.provider_type === 'team';
+    const clean: Profile = { ...profile, name: profile.name.trim(), city: profile.city.trim(), bio: profile.bio.trim(), avatar_url,
+      specialties: profile.specialties || [], experience_years: profile.experience_years || 0, availability: profile.availability || 'available', team_size: team ? profile.team_size : undefined };
+    // null явно прибирає значення, а пропущене поле сервер лишає без змін.
+    if (hasBackend) await api('/api/profile', { method: 'PATCH', body: { ...clean, provider_type: clean.provider_type ?? null, team_size: clean.team_size ?? null } });
+    received.current = '';
     setState(s => ({ ...s, profile: clean, profiles: [...s.profiles.filter(p => p.id !== clean.id), clean] }));
   }
   async function saveSettings(settings: AccountSettings) {
@@ -159,6 +175,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (phone && !/^\+?[0-9 ()-]{7,24}$/.test(phone)) throw new Error('Перевірте номер телефону (7–24 символи).');
     const clean = { phone, newsletter_opt_in: settings.newsletter_opt_in };
     if (hasBackend) await api('/api/settings', { method: 'PATCH', body: clean });
+    received.current = '';
     setState(s => ({ ...s, settings: clean }));
   }
   async function openConversation(listing: Listing, peerId?: string) {
@@ -199,6 +216,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try { await api('/api/conversations/' + id + '/read', { method: 'PUT' }); }
       catch (e) { setError(e instanceof Error ? e.message : String(e)); return; }
     }
+    received.current = '';
     setState(s => ({ ...s, readAt: { ...s.readAt, [id]: now } }));
   }, []);
   async function submitOffer(requestId: string, offer: { message: string; price: number; unit: string }) {
@@ -223,6 +241,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await api('/api/orders/' + orderId + '/status', { method: 'PATCH', body: { status } });
     await refresh();
   }
+  async function saveReview(orderId: string, review: { rating: number; text: string }) {
+    if (!hasBackend) throw new Error('Відгуки доступні після підключення сервера.');
+    await api('/api/orders/' + orderId + '/review', { method: 'PUT', body: { rating: review.rating, text: review.text.trim() } });
+    await refresh();
+  }
+  async function deleteReview(orderId: string) {
+    if (!hasBackend) throw new Error('Відгуки доступні після підключення сервера.');
+    await api('/api/orders/' + orderId + '/review', { method: 'DELETE' });
+    await refresh();
+  }
   async function report(listingId: string | null, userId: string, reason: string) {
     if (!reason.trim()) throw new Error('Опишіть причину скарги.');
     if (hasBackend) await api('/api/reports', { method: 'POST', body: { listing_id: listingId, reported_id: userId, reason: reason.trim() } });
@@ -235,10 +263,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   async function block(userId: string) {
     if (userId === state.profile.id) return;
     if (hasBackend) await api('/api/blocks/' + userId, { method: 'PUT' });
-    setState(s => ({ ...s, blocked: [...new Set([...s.blocked, userId])] }));
+    received.current = '';
+    // Ім’я лишаємо, щоб у списку заблокованих було видно, кого саме можна розблокувати.
+    const person = knownNow().profiles.get(userId);
+    setState(s => ({ ...s, blocked: [...new Set([...s.blocked, userId])], profiles: withItem(s.profiles, person) }));
   }
   async function unblock(userId: string) {
     if (hasBackend) await api('/api/blocks/' + userId, { method: 'DELETE' });
+    received.current = '';
     setState(s => ({ ...s, blocked: s.blocked.filter(id => id !== userId) }));
   }
   async function signOut() {
@@ -257,5 +289,5 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setEntered(false);
     setState(fresh());
   }
-  return <Context.Provider value={{ ...state, email: user?.email || '', saveSettings, ready, entered, remote, syncing, error, enterLocal: () => setEntered(true), clearError: () => setError(null), refresh, saveListing, changeStatus, toggleFavorite, saveProfile, openConversation, sendMessage, markRead, submitOffer, updateOfferStatus, acceptOffer, updateOrderStatus, report, block, unblock, signOut, deleteAccount }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...state, email: user?.email || '', saveSettings, ready, entered, remote, syncing, error, enterLocal: () => setEntered(true), clearError: () => setError(null), refresh, saveListing, changeStatus, toggleFavorite, saveProfile, openConversation, sendMessage, markRead, submitOffer, updateOfferStatus, acceptOffer, updateOrderStatus, saveReview, deleteReview, report, block, unblock, signOut, deleteAccount }}>{children}</Context.Provider>;
 }

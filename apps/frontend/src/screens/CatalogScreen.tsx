@@ -1,47 +1,31 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { C, categories } from '../theme';
-import { Button, Chip, ChoiceModal, Empty, Field, Icon, ListingCard, Notice, Page, RoundButton, Row, T } from '../components/UI';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { C, categories, shadow } from '../theme';
+import { Button, Chip, ChoiceModal, Empty, Field, Icon, ListingCard, Notice, OptionRow, Page, RoundButton, Row, Segments, T, type IconName } from '../components/UI';
 import { HeroVideo } from '../components/HeroVideo';
 import { LocationPicker } from '../components/LocationPicker';
+import { MasterCard, PickStrip } from '../components/MasterCard';
+import { activeFilters, resultsLabel, SearchFilters, sortLabels } from '../components/SearchFilters';
 import { WorkField, WorksModal } from '../components/WorkPicker';
-import { EXPERIENCED_YEARS, emptyFilters, filterListings, plural, type Extra, type Filters } from '../domain/logic';
-import { countWorks, type WorkSelection } from '../domain/works';
-import type { ListingKind, Route } from '../domain/types';
+import { emptyFilters, sortsFor, toCriteria, type Filters, type Master, type SearchKind } from '../domain/search';
+import { searchWorks } from '../domain/works';
+import type { Listing, Route } from '../domain/types';
+import { useWantedSearch } from '../lib/navigation';
 import { useStore } from '../state/AppStore';
+import { useCounts, usePicks, useSearch } from '../state/search';
 
 const SIDE = 22;
-
+const kinds = [['service', 'Послуги'], ['master', 'Майстри та бригади'], ['request', 'Заявки']] as const;
+const texts: Record<SearchKind, { title: string; about: string; field: string; placeholder: string; heading: string; all: string }> = {
+  service: { title: 'Знайдіть.\nПорівняйте.\nЗробіть.', about: 'Послуги, бригади та рішення для вашого простору.', field: 'Пошук послуг', placeholder: 'Який майстер вам потрібен?', heading: 'Послуги майстрів', all: 'Усі послуги' },
+  master: { title: 'Оберіть майстра\nчи бригаду.', about: 'Фах, досвід, ціни та відгуки замовників.', field: 'Пошук майстрів', placeholder: 'Ім’я, фах або вид робіт', heading: 'Майстри та бригади', all: 'Усі майстри' },
+  request: { title: 'Потрібен майстер?\nОпишіть задачу.', about: 'Реальні будівельні заявки від людей по всій Україні.', field: 'Пошук заявок', placeholder: 'Знайти роботи…', heading: 'Заявки на будівництво', all: 'Усі роботи' },
+};
 const popularQueries = ['Ремонт квартири', 'Електрика', 'Сантехніка', 'Плитка', 'Фарбування'];
 
-const urgencyOptions = [['any', 'Будь-коли'], ['urgent', 'Терміново'], ['week', 'До тижня'], ['month', 'До місяця']] as const;
-
-function extraOptions(service: boolean): [Extra, string][] {
-  return service
-    ? [['photos', 'Є фото робіт'], ['priced', 'Вказана ціна'], ['fresh', 'Опубліковано за тиждень'], ['available', 'Майстер зараз вільний'], ['experienced', `Досвід від ${EXPERIENCED_YEARS} років`]]
-    : [['photos', 'Є фото об’єкта'], ['priced', 'Вказаний бюджет'], ['fresh', 'Опубліковано за тиждень']];
-}
-const extraLabel = (service: boolean, extra: Extra) => extraOptions(service).find(([value]) => value === extra)?.[1] ?? extra;
-const toggle = <V,>(list: V[], value: V) => list.includes(value) ? list.filter(v => v !== value) : [...list, value];
-
-// Пам'ять на час сесії: фільтри не зникають, коли користувач відкрив оголошення і повернувся.
-const savedFilters: Partial<Record<ListingKind, Filters>> = {};
-let savedCity = '';
-
-const restoreFilters = (kind: ListingKind, city: string): Filters => ({ ...(savedFilters[kind] ?? emptyFilters), city });
-
-const resultsLabel = (n: number) => `${n} ${plural(n, 'результат', 'результати', 'результатів')}`;
-
-// Якщо "від" більше за "до", міняємо значення місцями.
-function normalizePrices(f: Filters): Filters {
-  const swapped = Boolean(f.minPrice && f.maxPrice && Number(f.minPrice) > Number(f.maxPrice));
-  return swapped ? { ...f, minPrice: f.maxPrice, maxPrice: f.minPrice } : f;
-}
-
-function priceLabel({ minPrice, maxPrice }: Filters) {
-  if (minPrice && maxPrice) return `${minPrice}–${maxPrice} ₴`;
-  return minPrice ? `від ${minPrice} ₴` : `до ${maxPrice} ₴`;
-}
+// Пам'ять на час сесії: пошук не скидається, коли людина відкрила оголошення й повернулася. `other` — фільтри другого боку: заявок або майстрів.
+const start = { user: '', kind: 'service' as SearchKind, filters: emptyFilters, other: emptyFilters };
+const memory = { ...start, seen: 0 };
 
 function useDebounced<V>(value: V, delay: number) {
   const [debounced, setDebounced] = useState(value);
@@ -52,132 +36,93 @@ function useDebounced<V>(value: V, delay: number) {
   return debounced;
 }
 
-function CheckRow({ label, checked, count, onPress }: { label: string; checked: boolean; count?: number; onPress: () => void }) {
-  return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked }} aria-checked={checked} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, opacity: pressed ? 0.7 : 1 })}>
-    <View style={{ width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: checked ? C.lime : C.line, backgroundColor: checked ? C.lime : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{checked ? <Icon name="check" size={14} color={C.dark} /> : null}</View>
-    <T style={{ flex: 1, fontSize: 13, lineHeight: 19, color: checked ? C.text : C.body }}>{label}</T>
-    {count !== undefined ? <T style={{ fontSize: 11, color: C.muted }}>{count}</T> : null}
+function CategoryTile({ title, label, icon, active, count, onPress }: { title: string; label: string; icon: IconName; active: boolean; count?: number; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={count === undefined ? label : `${label}, ${resultsLabel(count)}`} accessibilityState={{ selected: active }} onPress={onPress} style={({ pressed }) => ({ alignItems: 'center', gap: 9, width: 68, opacity: pressed ? 0.7 : count === 0 && !active ? 0.45 : 1 })}>
+    <View style={{ width: 56, height: 56, borderRadius: 19, backgroundColor: active ? C.lime : C.card, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={23} color={active ? C.dark : C.muted} /></View>
+    <T weight="medium" numberOfLines={1} style={{ fontSize: 10.5, lineHeight: 15, color: active ? C.text : C.muted }}>{title}</T>
+    <T style={{ fontSize: 10, lineHeight: 14, color: C.muted, marginTop: -6 }}>{count ?? ' '}</T>
   </Pressable>;
 }
 
-function SheetTitle({ title, action }: { title: string; action?: React.ReactNode }) {
-  return <Row style={{ justifyContent: 'space-between', marginBottom: 12, marginTop: 6, gap: 10 }}><T weight="bold" style={{ fontSize: 16 }}>{title}</T>{action}</Row>;
-}
-
-function CategoryTile({ title, label, icon, active, count, onPress }: {
-  title: string;
-  label: string;
-  icon: React.ComponentProps<typeof Icon>['name'];
-  active: boolean;
-  count: number;
-  onPress: () => void;
-}) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${resultsLabel(count)}`} accessibilityState={{ selected: active }} onPress={onPress} style={({ pressed }) => ({ alignItems: 'center', gap: 9, width: 66, opacity: pressed ? 0.7 : count || active ? 1 : 0.45 })}>
-    <View style={{ width: 56, height: 56, borderRadius: 19, backgroundColor: active ? C.lime : C.card, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={icon} size={23} color={active ? C.dark : C.muted} />
-    </View>
-    <T weight="medium" numberOfLines={1} style={{ fontSize: 10, color: active ? C.text : C.muted }}>{title}</T>
-    <T style={{ fontSize: 9, color: C.muted, marginTop: -6 }}>{count}</T>
-  </Pressable>;
-}
-
-export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate: (route: Route) => void }) {
+export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }) {
   const store = useStore();
-  const [activeKind, setActiveKind] = useState<ListingKind>(kind);
-  const [propKind, setPropKind] = useState<ListingKind>(kind);
-  const [filters, setFilters] = useState<Filters>(() => restoreFilters(kind, savedCity));
-  const [draft, setDraft] = useState<Filters>({ ...emptyFilters });
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [cityOpen, setCityOpen] = useState(false);
-  const [draftCityOpen, setDraftCityOpen] = useState(false);
+  const user = store.profile.id;
+  const [saved] = useState(() => memory.user === user ? { ...memory } : start);
+  const [kind, setKind] = useState(saved.kind);
+  const [filters, setFilters] = useState<Filters>(saved.filters);
+  const [other, setOther] = useState<Filters>(saved.other);
+  const [sheet, setSheet] = useState<'filters' | 'city' | 'works' | 'sort' | null>(null);
   const [showTop, setShowTop] = useState(false);
-  const [worksOpen, setWorksOpen] = useState(false);
-  const [draftWorksOpen, setDraftWorksOpen] = useState(false);
-  const listRef = useRef<FlatList>(null);
+  const [pulling, setPulling] = useState(false);
+  // Після вибору показуємо саме результати. `wait`: аркуш, закриваючись, повертає фокус на свою кнопку і прокрутив би список назад.
+  const [jump, setJump] = useState({ n: 0, wait: 0 });
+  const listRef = useRef<FlatList<Listing | Master>>(null);
+  const resultsTop = useRef(0);
 
-  // Екран реагує, якщо навігація передала інший kind.
-  if (kind !== propKind) {
-    setPropKind(kind);
-    setActiveKind(kind);
-    setFilters(restoreFilters(kind, filters.city));
+  // Пошук, відкритий з іншого екрана: «Показати всі» на сторінці заявки чи майстра.
+  const wanted = useWantedSearch();
+  const [seen, setSeen] = useState(memory.seen);
+  if (wanted && wanted.n !== seen) {
+    setSeen(wanted.n);
+    open(wanted.kind, { category: wanted.category, city: wanted.city });
   }
-
+  useEffect(() => { Object.assign(memory, { user, kind, filters, other, seen }); }, [user, kind, filters, other, seen]);
   useEffect(() => {
-    savedFilters[activeKind] = filters;
-    savedCity = filters.city;
-  }, [activeKind, filters]);
+    if (!jump.n) return;
+    const timer = setTimeout(() => listRef.current?.scrollToOffset({ offset: Math.max(0, resultsTop.current - 14), animated: true }), jump.wait);
+    return () => clearTimeout(timer);
+  }, [jump]);
 
-  // Пошук фільтрує після паузи в наборі, а не на кожну літеру.
-  const debouncedQuery = useDebounced(filters.query, 250);
-  const applied = useMemo<Filters>(() => ({ ...filters, query: filters.query ? debouncedQuery : '' }), [filters, debouncedQuery]);
-
-  const listings = useMemo(() => filterListings(store.listings, activeKind, applied, store.blocked, store.profiles), [store.listings, store.blocked, store.profiles, activeKind, applied]);
-
-  const categoryCounts = useMemo(() => {
-    const count = (category: Filters['category']) => filterListings(store.listings, activeKind, { ...applied, category, workItems: category === applied.category ? applied.workItems : [] }, store.blocked, store.profiles).length;
-    return new Map<Filters['category'], number>([['all', count('all')], ...categories.map(c => [c.id, count(c.id)] as [Filters['category'], number])]);
-  }, [store.listings, store.blocked, store.profiles, activeKind, applied]);
-
-  // Скільки знайдеться з чернеткою фільтрів, ще до натискання кнопки.
-  const draftCount = useMemo(() => filterOpen ? filterListings(store.listings, activeKind, normalizePrices(draft), store.blocked, store.profiles).length : 0, [filterOpen, store.listings, store.blocked, store.profiles, activeKind, draft]);
-
-  // Скільки оголошень у кожному виді робіт і з кожною роботою (решта фільтрів уже врахована).
-  const workCounts = useMemo(() => worksOpen || filterOpen ? countWorks(filterListings(store.listings, activeKind, { ...normalizePrices(filterOpen ? draft : applied), category: 'all', workItems: [] }, store.blocked, store.profiles)) : undefined, [worksOpen, filterOpen, store.listings, store.blocked, store.profiles, activeKind, draft, applied]);
-
-  // Міста оголошень для лічильників біля районів та областей (решта фільтрів уже врахована).
-  const placeCities = useMemo(() => cityOpen || filterOpen ? filterListings(store.listings, activeKind, { ...normalizePrices(filterOpen ? draft : applied), city: '' }, store.blocked, store.profiles).map(l => l.city) : [], [cityOpen, filterOpen, store.listings, store.blocked, store.profiles, activeKind, draft, applied]);
-
+  // Пошук іде після паузи в наборі, а не на кожну літеру; очищене поле діє одразу.
+  const query = useDebounced(filters.query, 300);
+  const criteria = toCriteria(kind, { ...filters, query: filters.query.trim() ? query : '' });
+  const { result, loading, error, loadingMore, loadMore, reload, more } = useSearch(criteria, { paused: showTop });
+  const rows: (Listing | Master)[] = (kind === 'master' ? result?.masters : result?.items) ?? [];
+  const nothing = Boolean(result) && !loading && !rows.length;
   // Скільки знайдеться, якщо прибрати місто (для порожнього стану).
-  const countEverywhere = useMemo(() => applied.city && !listings.length ? filterListings(store.listings, activeKind, { ...applied, city: '' }, store.blocked, store.profiles).length : 0, [applied, listings.length, store.listings, store.blocked, store.profiles, activeKind]);
+  const everywhere = useCounts(nothing && criteria.city ? { ...criteria, city: '' } : null)?.total;
 
-  const service = activeKind === 'service';
-  const hasPrice = Boolean(filters.minPrice || filters.maxPrice);
-  const filtered = Boolean(filters.city || hasPrice || filters.urgency !== 'any' || filters.category !== 'all' || filters.query || filters.workItems.length || filters.extras.length);
-  const modalFilterCount = [hasPrice, filters.urgency !== 'any', filters.sort !== 'newest', filters.workItems.length > 0, filters.extras.length > 0].filter(Boolean).length;
+  const text = texts[kind];
+  const chips = activeFilters(criteria, filters);
   const category = categories.find(c => c.id === filters.category);
-  const draftSwapped = normalizePrices(draft) !== draft;
+  const filtered = Boolean(filters.city || filters.query.trim() || category || chips.length);
+  const picks = usePicks(kind === 'service' && !filtered);
+  const typed = filters.query.trim();
+  const suggestions = useMemo(() => typed.length > 1 && !popularQueries.includes(typed) ? searchWorks(typed).slice(0, 8) : [], [typed]);
+  const counts = result?.facets.category;
 
   const patch = (changes: Partial<Filters>) => setFilters(f => ({ ...f, ...changes }));
+  const showResults = (wait: number) => setJump(({ n }) => ({ n: n + 1, wait }));
   // Перелік робіт залежить від виду робіт, тож зміна категорії скидає відмічені роботи.
-  const setCategory = (category: Filters['category']) => patch({ category, workItems: [] });
-  const patchDraft = (changes: Partial<Filters>) => setDraft(f => ({ ...f, ...changes }));
-  const worksSubmit = (base: Filters) => ({ category, works }: WorkSelection) => `Показати ${resultsLabel(filterListings(store.listings, activeKind, { ...normalizePrices(base), category, workItems: works }, store.blocked, store.profiles).length)}`;
+  const setCategory = (next: Filters['category'], work?: string) => patch({ category: next, workItems: work ? [work] : [] });
   const reset = () => setFilters({ ...emptyFilters });
-  const create = () => navigate({ name: 'edit', kind: activeKind });
-  const scrollToTop = () => listRef.current?.scrollToOffset({ offset: 0, animated: true });
-
-  function switchKind(next: ListingKind) {
-    if (next === activeKind) return;
-    setActiveKind(next);
-    setFilters(restoreFilters(next, filters.city));
+  const create = (next: 'service' | 'request') => navigate({ name: 'edit', kind: next });
+  function open(next: SearchKind, { category: wantedCategory, city }: { category?: Filters['category']; city?: string }) {
+    setKind(next); setFilters({ ...emptyFilters, category: wantedCategory ?? 'all', city: city ?? '' }); showResults(150);
   }
-
-  function openFilter() {
-    setDraft({ ...filters });
-    setDraftCityOpen(false);
-    setFilterOpen(true);
+  function switchKind(next: SearchKind) {
+    // Що й де шукають, лишається. Ціни та критерії заявок окремі: бюджет об’єкта не порівняти з ціною за м².
+    if ((next === 'request') !== (kind === 'request')) {
+      setOther(filters);
+      setFilters({ ...other, query: filters.query, city: filters.city, category: filters.category, workItems: filters.workItems });
+    }
+    setKind(next);
   }
-
-  const closeCity = () => setCityOpen(false);
-
-  function chooseCity(city: string) {
-    patch({ city });
-    closeCity();
-  }
-
-  function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    setShowTop(e.nativeEvent.contentOffset.y > 600);
+  async function refresh() {
+    setPulling(true);
+    try { await Promise.all([reload(), store.refresh()]); } finally { setPulling(false); }
   }
 
   // Саме елемент, а не компонент: інакше поле пошуку губить фокус під час набору.
-  const header = <View>
+  // Висота верхнього блока — це й місце, де починаються результати (у вебі onLayout повідомляє лише про зміну розміру, а не положення).
+  const header = <View><View onLayout={e => { resultsTop.current = e.nativeEvent.layout.height; }}>
     <View style={{ paddingTop: 22, marginBottom: 6 }}><HeroVideo /></View>
     <Row style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: SIDE, paddingTop: 16, justifyContent: 'space-between' }}>
       <Row style={{ gap: 9 }}>
         <View style={{ width: 33, height: 33, backgroundColor: C.lime, borderRadius: 10, justifyContent: 'center', alignItems: 'center' }}><Icon name="layers" color={C.dark} size={18} /></View>
         <T weight="display" style={{ fontSize: 10, lineHeight: 14, letterSpacing: 0.4 }}>KLADKA.UA</T>
       </Row>
-      <Pressable accessibilityRole="button" accessibilityLabel="Обрати місто" onPress={() => setCityOpen(true)} style={{ backgroundColor: C.card, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Обрати місто. Зараз: ${filters.city || 'Уся Україна'}`} onPress={() => setSheet('city')} style={{ backgroundColor: C.card, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Icon name="map-pin" size={13} color={C.accent} />
         <T weight="medium" numberOfLines={1} style={{ fontSize: 11, maxWidth: 150 }}>{filters.city || 'Уся Україна'}</T>
         <Icon name="chevron-down" size={13} color={C.muted} />
@@ -186,144 +131,120 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
 
     <View style={{ paddingHorizontal: SIDE }}>
       <T weight="bold" style={{ fontSize: 10, letterSpacing: 2, color: C.accent, marginBottom: 10 }}>KLADKA MARKET · БУДІВНИЦТВО</T>
-      <T weight="display" style={{ fontSize: 35, lineHeight: 42, letterSpacing: -1.3, marginBottom: 12 }}>{service ? 'Знайдіть.\nПорівняйте.\nЗробіть.' : 'Потрібен майстер?\nОпишіть задачу.'}</T>
-      <T style={{ color: C.muted, fontSize: 13, lineHeight: 21, marginBottom: 18 }}>{service ? 'Послуги, бригади та рішення для вашого простору.' : 'Реальні будівельні заявки від людей по всій Україні.'}</T>
-      <Row style={{ gap: 8, marginBottom: 18, flexWrap: 'wrap' }}>
-        <Chip title="Послуги майстрів" active={service} icon="tool" onPress={() => switchKind('service')} />
-        <Chip title="Заявки на роботи" active={!service} icon="layers" onPress={() => switchKind('request')} />
-      </Row>
-      <View style={{ marginBottom: 14 }}>
-        <View style={{ position: 'relative' }}>
-          <Field accessibilityLabel="Пошук оголошень" placeholder={service ? 'Який майстер вам потрібен?' : 'Знайти роботи…'} value={filters.query} onChangeText={query => patch({ query })} returnKeyType="search" style={{ paddingLeft: 42, paddingRight: 42, marginBottom: -18 }} />
-          <View style={{ position: 'absolute', left: 15, top: 18 }} pointerEvents="none"><Icon name="search" color={C.muted} size={17} /></View>
-          {filters.query ? <Pressable accessibilityRole="button" accessibilityLabel="Очистити пошук" hitSlop={14} onPress={() => patch({ query: '' })} style={{ position: 'absolute', right: 15, top: 18 }}><Icon name="x" color={C.muted} size={17} /></Pressable> : null}
-        </View>
-        <Row style={{ gap: 8, marginTop: 8 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: 8 }}>
-            {popularQueries.map(query => <Chip key={query} title={query} active={filters.query === query} onPress={() => patch({ query: filters.query === query ? '' : query })} />)}
-          </ScrollView>
-          <View>
-            <RoundButton icon="sliders" label="Фільтри" active={modalFilterCount > 0} onPress={openFilter} />
-            {modalFilterCount ? <View pointerEvents="none" style={{ position: 'absolute', right: -3, top: -3, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: C.text, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ fontSize: 9, color: C.dark }}>{modalFilterCount}</T></View> : null}
-          </View>
-        </Row>
+      <T weight="display" style={{ fontSize: 35, lineHeight: 42, letterSpacing: -1.3, marginBottom: 12 }}>{text.title}</T>
+      <T style={{ color: C.muted, fontSize: 13, lineHeight: 21, marginBottom: 18 }}>{text.about}</T>
+      <View style={{ marginBottom: 14 }}><Segments value={kind} options={kinds} onChange={switchKind} /></View>
+      <View>
+        <Field accessibilityLabel={text.field} placeholder={text.placeholder} value={filters.query} onChangeText={value => patch({ query: value })} onSubmitEditing={() => showResults(0)} maxLength={100} returnKeyType="search" style={{ paddingLeft: 42, paddingRight: 42, marginBottom: -18 }} />
+        <View style={{ position: 'absolute', left: 15, top: 18 }} pointerEvents="none"><Icon name="search" color={C.muted} size={17} /></View>
+        {filters.query ? <Pressable accessibilityRole="button" accessibilityLabel="Очистити пошук" hitSlop={14} onPress={() => patch({ query: '' })} style={{ position: 'absolute', right: 15, top: 18 }}><Icon name="x" color={C.muted} size={17} /></Pressable> : null}
       </View>
-      <View style={{ marginBottom: 18 }}><WorkField value={{ category: filters.category, works: filters.workItems }} emptyTitle="Усі види робіт" noWorks="Усі роботи розділу" onPress={() => setWorksOpen(true)} /></View>
+      <Row style={{ gap: 8, marginTop: 8, marginBottom: 14 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: 8 }}>
+          {suggestions.length
+            ? suggestions.map(({ category: id, work }) => { const c = categories.find(x => x.id === id)!; return <Chip key={id + (work ?? '')} title={work ?? c.title} icon={c.icon} onPress={() => patch({ query: '', category: id, workItems: work ? [work] : [] })} />; })
+            : popularQueries.map(popular => <Chip key={popular} title={popular} active={typed === popular} onPress={() => patch({ query: typed === popular ? '' : popular })} />)}
+        </ScrollView>
+        <View>
+          <RoundButton icon="sliders" label={chips.length ? `Фільтри, увімкнено: ${chips.length}` : 'Фільтри'} active={chips.length > 0} onPress={() => setSheet('filters')} />
+          {chips.length ? <View pointerEvents="none" style={{ position: 'absolute', right: -3, top: -3, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: C.text, alignItems: 'center', justifyContent: 'center' }}><T weight="bold" style={{ fontSize: 9, lineHeight: 13, color: C.white }}>{chips.length}</T></View> : null}
+        </View>
+      </Row>
+      <View style={{ marginBottom: 18 }}><WorkField value={{ category: filters.category, works: filters.workItems }} emptyTitle="Усі види робіт" noWorks="Усі роботи розділу" onPress={() => setSheet('works')} /></View>
     </View>
 
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: SIDE, gap: 15, paddingBottom: 23 }}>
-      <CategoryTile title={service ? 'Усі послуги' : 'Усі роботи'} label={service ? 'Усі послуги' : 'Усі роботи'} icon="compass" active={filters.category === 'all'} count={categoryCounts.get('all') ?? 0} onPress={() => setCategory('all')} />
-      {categories.map(cat => <CategoryTile key={cat.id} title={cat.short} label={cat.title} icon={cat.icon} active={filters.category === cat.id} count={categoryCounts.get(cat.id) ?? 0} onPress={() => setCategory(filters.category === cat.id ? 'all' : cat.id)} />)}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: SIDE, gap: 13, paddingBottom: 24 }}>
+      <CategoryTile title={text.all} label={text.all} icon="compass" active={!category} count={counts ? counts.all ?? 0 : undefined} onPress={() => setCategory('all')} />
+      {categories.map(c => <CategoryTile key={c.id} title={c.short} label={c.title} icon={c.icon} active={filters.category === c.id} count={counts ? counts[c.id] ?? 0 : undefined} onPress={() => setCategory(filters.category === c.id ? 'all' : c.id)} />)}
     </ScrollView>
+
+    {kind === 'service' && !filtered ? picks.map(pick => <PickStrip key={pick.id} pick={pick} side={SIDE} navigate={navigate} onAll={() => open(pick.kind, pick)} />) : null}
+    </View>
 
     <View style={{ paddingHorizontal: SIDE }}>
       {!store.remote ? <Row style={{ gap: 7, marginBottom: 22 }}><View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: C.lime }} /><T style={{ fontSize: 10, color: C.muted }}>Локальна версія · приклади та ваші записи</T></Row> : null}
-      <Row style={{ justifyContent: 'space-between', marginBottom: 18, gap: 10 }}>
-        <T weight="bold" style={{ fontSize: 19, flexShrink: 1 }}>{service ? 'Послуги та майстри' : 'Заявки на будівництво'}</T>
-        <T style={{ fontSize: 11, color: C.muted }}>{resultsLabel(listings.length)}</T>
+      <T accessibilityRole="header" weight="bold" style={{ fontSize: 20, lineHeight: 27 }}>{text.heading}</T>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 14, gap: 10, minHeight: 44 }}>
+        <T aria-live="polite" style={{ fontSize: 13, color: C.muted }}>{loading ? 'Шукаємо…' : result ? resultsLabel(result.total) : ''}</T>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Сортування: ${sortLabels[criteria.sort]}`} hitSlop={8} onPress={() => setSheet('sort')} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
+          <T weight="medium" style={{ fontSize: 13, color: C.accent }}>{sortLabels[criteria.sort]}</T><Icon name="chevron-down" size={16} color={C.accent} />
+        </Pressable>
       </Row>
-      {filtered || filters.sort !== 'newest' ? <Row style={{ gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
+      {filtered ? <Row style={{ gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
         {filters.city ? <Chip title={filters.city + ' ×'} active onPress={() => patch({ city: '' })} /> : null}
         {category ? <Chip title={category.short + ' ×'} active onPress={() => setCategory('all')} /> : null}
         {filters.workItems.length ? <Chip title={(filters.workItems.length === 1 ? filters.workItems[0] : `Роботи: ${filters.workItems.length}`) + ' ×'} active onPress={() => patch({ workItems: [] })} /> : null}
-        {filters.query ? <Chip title={`«${filters.query}» ×`} active onPress={() => patch({ query: '' })} /> : null}
-        {hasPrice ? <Chip title={priceLabel(filters) + ' ×'} active onPress={() => patch({ minPrice: '', maxPrice: '' })} /> : null}
-        {filters.urgency !== 'any' ? <Chip title={(urgencyOptions.find(([v]) => v === filters.urgency)?.[1] ?? '') + ' ×'} active onPress={() => patch({ urgency: 'any' })} /> : null}
-        {filters.extras.map(extra => <Chip key={extra} title={extraLabel(service, extra) + ' ×'} active onPress={() => patch({ extras: filters.extras.filter(e => e !== extra) })} />)}
-        {filters.sort === 'price' ? <Chip title="Спочатку дешевші ×" active onPress={() => patch({ sort: 'newest' })} /> : null}
+        {typed ? <Chip title={`«${typed}» ×`} active onPress={() => patch({ query: '' })} /> : null}
+        {chips.map(chip => <Chip key={chip.id} title={chip.title + ' ×'} active onPress={() => patch(chip.remove)} />)}
         <Chip title="Скинути все" icon="x" onPress={reset} />
       </Row> : null}
+      {result?.anyWord && rows.length ? <Notice>Усіх слів запиту разом ніде немає. Показуємо те, де є хоча б одне з них.</Notice> : null}
     </View>
   </View>;
 
   const empty = <View style={{ paddingHorizontal: SIDE }}>
-    {countEverywhere ? <View style={{ marginBottom: 12 }}><Button title={`По всій Україні: ${resultsLabel(countEverywhere)}`} icon="map-pin" onPress={() => patch({ city: '' })} /></View> : null}
-    <Empty
-      title={filtered ? 'Поки без збігів' : 'Тут починається спільнота'}
-      body={filtered ? 'Змініть місто, категорію, перелік робіт або додаткові критерії.' : 'Опублікуйте перше оголошення. У підключеному сервісі воно з’явиться після перевірки.'}
-      action={<Button title={filtered ? 'Скинути фільтри' : 'Додати оголошення'} onPress={filtered ? reset : create} />}
-    />
+    {error ? <Empty icon="wifi-off" title="Не вдалося завантажити" body={error} action={<Button title="Спробувати ще раз" icon="refresh-cw" onPress={() => { void reload(); }} />} />
+      : !nothing ? <View style={{ paddingVertical: 60 }}><ActivityIndicator color={C.accent} /></View>
+      : filtered ? <>
+        {everywhere ? <View style={{ marginBottom: 12 }}><Button title={`По всій Україні: ${resultsLabel(everywhere)}`} icon="map-pin" onPress={() => patch({ city: '' })} /></View> : null}
+        <Empty title="Поки без збігів" body={kind === 'request' ? 'Змініть місто, вид робіт або бюджет.' : 'Змініть місто, вид робіт або критерії. Або опишіть задачу в заявці, і майстри самі надішлють свої ціни.'}
+          action={<View style={{ gap: 10 }}>{kind !== 'request' ? <Button title="Створити заявку" icon="plus" onPress={() => create('request')} /> : null}<Button title="Скинути фільтри" variant={kind === 'request' ? 'primary' : 'secondary'} onPress={reset} /></View>} />
+      </>
+      : <Empty title="Тут починається спільнота" body={kind === 'master' ? 'Тут з’являться майстри й бригади, які опублікували послугу або вказали фах і місто у профілі.' : 'Опублікуйте перше оголошення. У підключеному сервісі воно з’явиться після перевірки.'} action={<Button title={kind === 'request' ? 'Створити заявку' : 'Додати послугу'} icon="plus" onPress={() => create(kind === 'request' ? 'request' : 'service')} />} />}
   </View>;
 
+  const footer = <View style={{ paddingTop: 5, paddingBottom: 10, paddingHorizontal: SIDE }}>
+    {error && rows.length ? <View style={{ gap: 10, marginBottom: 14 }}><T accessibilityRole="alert" style={{ color: C.danger, textAlign: 'center' }}>{error}</T><Button title="Завантажити далі" icon="refresh-cw" variant="secondary" onPress={() => { void loadMore(); }} /></View>
+      : loadingMore || (more && rows.length) ? <View style={{ paddingVertical: 18 }}><ActivityIndicator color={C.accent} /></View>
+      : <T style={{ fontSize: 10, color: C.muted, textAlign: 'center', letterSpacing: 1 }}>ВІД ІДЕЇ — ДО ВАШОГО ПРОСТОРУ</T>}
+  </View>;
+
+  const closeSheet = () => setSheet(null);
+  const own = kind === 'service' ? 'service' : 'request';
   return <Page>
-    <FlatList
+    <FlatList<Listing | Master>
       ref={listRef}
-      data={listings}
-      keyExtractor={item => String(item.id)}
-      renderItem={({ item }) => <View style={{ paddingHorizontal: SIDE }}><ListingCard listing={item} onPress={() => navigate({ name: 'listing', id: item.id })} /></View>}
+      data={rows}
+      keyExtractor={item => item.id}
+      renderItem={({ item }) => <View style={{ paddingHorizontal: SIDE }}>{'profile' in item
+        ? <MasterCard master={item} reasons={item.id === user ? ['Це ваш профіль'] : result?.reasons[item.id]} onPress={() => navigate({ name: 'publicProfile', id: item.id })} />
+        : <ListingCard listing={item} author={result?.profiles.find(p => p.id === item.owner_id)} reasons={item.owner_id === user ? ['Ваше оголошення'] : result?.reasons[item.id]} onPress={() => navigate({ name: 'listing', id: item.id })} />}</View>}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
-      ListFooterComponent={<View style={{ paddingTop: 5, paddingBottom: 10 }}><T style={{ fontSize: 10, color: C.muted, textAlign: 'center', letterSpacing: 1 }}>ВІД ІДЕЇ — ДО ВАШОГО ПРОСТОРУ</T></View>}
+      ListFooterComponent={footer}
       initialNumToRender={6}
       windowSize={9}
+      onEndReached={() => { if (!error) void loadMore(); }}
+      onEndReachedThreshold={0.8}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      onScroll={onScroll}
+      onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => setShowTop(e.nativeEvent.contentOffset.y > 600)}
       scrollEventThrottle={100}
-      refreshControl={<RefreshControl refreshing={store.syncing} onRefresh={() => { void store.refresh(); }} tintColor={C.accent} colors={[C.accent]} progressBackgroundColor={C.card} />}
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => { void refresh(); }} tintColor={C.accent} colors={[C.accent]} progressBackgroundColor={C.card} />}
       contentContainerStyle={{ paddingBottom: 96 }}
     />
 
     <View pointerEvents="box-none" style={{ position: 'absolute', right: SIDE, bottom: 18, alignItems: 'flex-end', gap: 10 }}>
-      {showTop ? <RoundButton icon="arrow-up" label="Нагору" active={false} onPress={scrollToTop} /> : null}
-      <Pressable accessibilityRole="button" onPress={create} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.lime, paddingHorizontal: 18, paddingVertical: 14, borderRadius: 26, opacity: pressed ? 0.8 : 1, elevation: 5, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } })}>
+      {showTop ? <View style={{ borderRadius: 20, boxShadow: shadow.soft }}><RoundButton icon="arrow-up" label="Нагору" onPress={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })} /></View> : null}
+      <Pressable accessibilityRole="button" onPress={() => create(own)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.lime, paddingHorizontal: 18, paddingVertical: 14, borderRadius: 26, opacity: pressed ? 0.8 : 1, boxShadow: '0 4px 14px rgba(13, 18, 11, 0.25)' })}>
         <Icon name="plus" size={18} color={C.dark} />
-        <T weight="bold" style={{ fontSize: 12, color: C.dark }}>{service ? 'Додати послугу' : 'Створити заявку'}</T>
+        <T weight="bold" style={{ fontSize: 12, color: C.dark }}>{own === 'service' ? 'Додати послугу' : 'Створити заявку'}</T>
       </Pressable>
     </View>
 
-    <ChoiceModal title="Де шукаємо?" open={cityOpen} onClose={closeCity} fill>
-      <LocationPicker value={filters.city} cities={placeCities} onChange={chooseCity} />
-    </ChoiceModal>
-
-    <WorksModal open={worksOpen} onClose={() => setWorksOpen(false)} allowAll value={{ category: filters.category, works: filters.workItems }} onChange={({ category, works }) => patch({ category, workItems: works })} counts={workCounts} submitLabel={worksSubmit(applied)} />
-
-    <ChoiceModal title="Уточнимо пошук" open={filterOpen} onClose={() => setFilterOpen(false)}>
-      <SheetTitle title="Перелік робіт" action={draft.category !== 'all' ? <Pressable accessibilityRole="button" accessibilityLabel="Скинути перелік робіт" hitSlop={8} onPress={() => patchDraft({ category: 'all', workItems: [] })}><T style={{ color: C.accent, fontSize: 12 }}>Скинути</T></Pressable> : undefined} />
-      <WorkField value={{ category: draft.category, works: draft.workItems }} emptyTitle="Усі види робіт" noWorks="Усі роботи розділу" onPress={() => setDraftWorksOpen(true)} />
-      {draft.workItems.length > 1 ? <T style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>Показуємо оголошення, де є хоча б одна з обраних робіт.</T> : null}
-      {/* Всередині аркуша фільтрів: iOS не показує два сусідні Modal одночасно. */}
-      <WorksModal open={draftWorksOpen} onClose={() => setDraftWorksOpen(false)} allowAll value={{ category: draft.category, works: draft.workItems }} onChange={({ category, works }) => patchDraft({ category, workItems: works })} counts={workCounts} submitLabel={({ works }) => works.length ? `Готово (${works.length})` : 'Готово'} />
-
-      <View style={{ height: 1, backgroundColor: C.line, marginVertical: 20 }} />
-      <SheetTitle title={service ? 'Ціна' : 'Бюджет'} />
-      <Row style={{ gap: 10 }}>
-        <View style={{ flex: 1 }}><Field label="Від, ₴" accessibilityLabel="Ціна від" value={draft.minPrice} onChangeText={minPrice => patchDraft({ minPrice: minPrice.replace(/[^0-9]/g, '') })} placeholder="0" keyboardType="numeric" /></View>
-        <View style={{ flex: 1 }}><Field label="До, ₴" accessibilityLabel="Ціна до" value={draft.maxPrice} onChangeText={maxPrice => patchDraft({ maxPrice: maxPrice.replace(/[^0-9]/g, '') })} placeholder="Без обмежень" keyboardType="numeric" /></View>
-      </Row>
-      {draftSwapped ? <T style={{ fontSize: 11, color: C.muted, marginBottom: 14, marginTop: -8 }}>«Від» більше за «до», тому застосуємо діапазон {priceLabel(normalizePrices(draft))}.</T> : null}
-      <Notice>Звертайте увагу на одиниці: ціна за м², точку та весь об’єкт відрізняється. Остаточний кошторис погоджується з майстром.</Notice>
-
-      <SheetTitle title="Розташування" />
-      <Pressable accessibilityRole="button" accessibilityLabel="Обрати розташування" accessibilityState={{ expanded: draftCityOpen }} aria-expanded={draftCityOpen} onPress={() => setDraftCityOpen(v => !v)} style={{ minHeight: 54, borderRadius: 14, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Icon name={draft.city ? 'map-pin' : 'globe'} size={16} color={C.accent} />
-        <T weight="medium" numberOfLines={1} style={{ flex: 1 }}>{draft.city || 'Уся Україна'}</T>
-        <Icon name={draftCityOpen ? 'chevron-up' : 'chevron-down'} size={18} color={C.muted} />
-      </Pressable>
-      {draftCityOpen ? <View style={{ marginTop: 16 }}><LocationPicker value={draft.city} cities={placeCities} onChange={city => { patchDraft({ city }); setDraftCityOpen(false); }} /></View> : null}
-
-      {!service ? <>
-        <View style={{ height: 1, backgroundColor: C.line, marginVertical: 20 }} />
-        <SheetTitle title="Терміновість" />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {urgencyOptions.map(([value, title]) => <Chip key={value} title={title} active={draft.urgency === value} onPress={() => patchDraft({ urgency: value })} />)}
-        </View>
-      </> : null}
-
-      <View style={{ height: 1, backgroundColor: C.line, marginVertical: 20 }} />
-      <SheetTitle title="Додаткові критерії" />
-      {extraOptions(service).map(([value, title]) => <CheckRow key={value} label={title} checked={draft.extras.includes(value)} onPress={() => patchDraft({ extras: toggle(draft.extras, value) })} />)}
-
-      <View style={{ height: 1, backgroundColor: C.line, marginVertical: 20 }} />
-      <SheetTitle title="Сортування" />
-      <Row style={{ gap: 8, marginBottom: 24 }}>
-        <Chip title="Спочатку нові" active={draft.sort === 'newest'} onPress={() => patchDraft({ sort: 'newest' })} />
-        <Chip title="Спочатку дешевші" active={draft.sort === 'price'} onPress={() => patchDraft({ sort: 'price' })} />
-      </Row>
-      <Row style={{ marginBottom: 12 }}>
-        <Chip title="Очистити" icon="x" onPress={() => setDraft(f => ({ ...emptyFilters, query: f.query }))} />
-      </Row>
-      <Button title={`Показати ${resultsLabel(draftCount)}`} icon="arrow-right" onPress={() => { setFilters(normalizePrices(draft)); setFilterOpen(false); }} />
+    <CitySheet open={sheet === 'city'} onClose={closeSheet} criteria={criteria} onChange={city => { patch({ city }); closeSheet(); }} />
+    <WorksModal open={sheet === 'works'} onClose={closeSheet} value={{ category: filters.category, works: filters.workItems }} onChange={({ category: id, works }) => { patch({ category: id, workItems: works }); showResults(450); }} searchFor={({ category: id, works }) => toCriteria(kind, { ...filters, category: id, workItems: works })} submitLabel={(_, found) => found === undefined ? 'Показати результати' : `Показати ${resultsLabel(found)}`} />
+    <SearchFilters open={sheet === 'filters'} onClose={closeSheet} kind={kind} value={filters} onApply={next => { setFilters(next); showResults(450); }} />
+    <ChoiceModal title="Сортування" open={sheet === 'sort'} onClose={closeSheet}>
+      <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
+        {sortsFor[kind].map(sort => <OptionRow key={sort} title={sortLabels[sort]} active={criteria.sort === sort} onPress={() => { patch({ sort }); closeSheet(); }}
+          hint={sort === 'recommended' ? (kind === 'request' ? 'За вашими містом і фахом, збереженим, терміновістю та свіжістю заявки' : 'За вашим містом, заявками та збереженим, а ще за відгуками, досвідом і повнотою оголошення') : kind === 'service' && sort === 'price' && !criteria.unit ? 'Щоб порівнювати однакове, оберіть одиницю у фільтрах' : undefined} />)}
+      </View>
     </ChoiceModal>
   </Page>;
+}
+
+function CitySheet({ open, onClose, criteria, onChange }: { open: boolean; onClose: () => void; criteria: ReturnType<typeof toCriteria>; onChange: (city: string) => void }) {
+  const counted = useCounts(open ? criteria : null, ['city']);
+  return <ChoiceModal title="Де шукаємо?" open={open} onClose={onClose} fill><LocationPicker value={criteria.city} cities={counted?.facets.city} onChange={onChange} /></ChoiceModal>;
 }

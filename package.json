@@ -1,18 +1,24 @@
 {
   "name": "kladka-workspace",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "scripts": {
     "setup": "npm ci --prefix apps/backend && npm ci --prefix apps/frontend",
+    "init-env": "node scripts/init-env.js",
+    "demo": "npm run demo --prefix apps/backend",
     "start": "npm start --prefix apps/backend",
-    "frontend": "npm start --prefix apps/frontend",
     "backend": "npm start --prefix apps/backend",
+    "frontend": "npm start --prefix apps/frontend",
     "web": "npm run web --prefix apps/frontend",
     "tunnel": "npm run tunnel --prefix apps/frontend",
+    "build:domain": "npm run build:domain --prefix apps/frontend",
+    "build:web": "npm run build:domain && node scripts/build-web.js",
     "typecheck": "npm run typecheck --prefix apps/frontend",
     "lint": "npm run lint --prefix apps/frontend",
     "test": "npm test --prefix apps/backend && npm test --prefix apps/frontend",
-    "init-env": "node scripts/init-env.js",
-    "test:remote": "node scripts/test-remote.js"
+    "verify": "npm run check:domain --prefix apps/frontend && npm run typecheck && npm run lint && npm run check --prefix apps/backend && npm test && node scripts/build-web.js --check",
+    "test:integration": "npm run test:integration --prefix apps/backend",
+    "test:remote": "node scripts/test-remote.js",
+    "test:platform": "node scripts/platform-smoke.cjs"
   }
 }

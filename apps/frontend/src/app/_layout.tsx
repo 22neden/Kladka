@@ -3,7 +3,12 @@ import { ActivityIndicator, Platform, Pressable, View, useWindowDimensions } fro
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFonts, Manrope_400Regular, Manrope_500Medium, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
+// Кожне накреслення окремо: спільний імпорт додає до збірки всі сім.
+import { useFonts } from '@expo-google-fonts/manrope/useFonts';
+import { Manrope_400Regular } from '@expo-google-fonts/manrope/400Regular';
+import { Manrope_500Medium } from '@expo-google-fonts/manrope/500Medium';
+import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
+import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { C, shadow } from '../theme';
 import { Dots, Glow } from '../components/Decor';
 import { hasLanding } from '../components/Landing';

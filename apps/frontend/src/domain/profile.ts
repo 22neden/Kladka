@@ -8,6 +8,8 @@ export function validateProfile(p: Profile) {
   if (!Number.isInteger(p.experience_years ?? 0) || (p.experience_years ?? 0) < 0 || (p.experience_years ?? 0) > 80) return 'Досвід: ціле число від 0 до 80 років.';
   if (p.specialties?.some(id => !categories.some(c => c.id === id))) return 'Перевірте спеціалізації.';
   if (p.availability && !['available', 'busy'].includes(p.availability)) return 'Перевірте статус доступності.';
+  if (p.provider_type && !['master', 'team'].includes(p.provider_type)) return 'Вкажіть, чи працюєте самостійно, чи бригадою.';
+  if (p.provider_type === 'team' && p.team_size !== undefined && (!Number.isInteger(p.team_size) || p.team_size < 2 || p.team_size > 500)) return 'У бригаді має бути від 2 до 500 людей.';
   return null;
 }
 export function profileCompletion(p: Profile) {

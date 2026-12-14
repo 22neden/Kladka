@@ -12,6 +12,10 @@ function password(value) { if (typeof value!=='string' || Array.from(value).leng
 function choice(value, allowed) { if (!allowed.includes(value)) fail(400,'Недопустиме значення поля.'); return value; }
 async function passwordHash(value) { const salt=randomBytes(16).toString('hex'); const bytes=await derive(value,salt,64,{N:16384,r:8,p:1}); return `${salt}:${bytes.toString('hex')}`; }
 async function verifyPassword(value, stored) { if(typeof value!=='string'||value.length>128) return false; const [salt,key]=(stored||'').split(':'); const bytes=await derive(value,salt||'invalid-user-salt',64,{N:16384,r:8,p:1}); return Boolean(key && key.length===128 && timingSafeEqual(bytes,Buffer.from(key,'hex'))); }
-const publicProfile = u => ({ id: u._id, ...(typeof u.profile?.toObject === 'function' ? u.profile.toObject() : u.profile) });
+const plain = value => typeof value?.toObject === 'function' ? value.toObject() : value;
+// The rating appears only together with reviews: a newcomer has no rating, not a zero one.
+const publicProfile = u => { const { rating = 0, reviews = 0, jobs = 0 } = plain(u.stats) || {}; return { id: u._id, ...plain(u.profile), ...(reviews ? { rating, reviews } : {}), ...(jobs ? { jobs } : {}) }; };
 const wire = d => { const obj=d.toObject ? d.toObject() : {...d}; const {_id,...rest}=obj; return { id:_id,...rest }; };
-module.exports={ ApiError,fail,hash,token,otpHash,text,email,password,choice,passwordHash,verifyPassword,publicProfile,wire };
+// Search fields never leave the server; the moderator's note is for the owner only.
+const wireListing = (l, uid) => { const { terms, place_keys, priced, owner, indexed, moderated_at, moderation_note, ...rest }=wire(l); return l.owner_id===uid && moderation_note ? { ...rest, moderation_note } : rest; };
+module.exports={ ApiError,fail,hash,token,otpHash,text,email,password,choice,passwordHash,verifyPassword,publicProfile,wire,wireListing };

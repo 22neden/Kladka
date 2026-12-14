@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInputKeyPressEvent } from 'react-native';
 import { C } from '../theme';
 import { Button, Chip, Empty, Field, Header, Icon, Notice, Page, RoundButton, Row, T } from '../components/UI';
 import { useStore } from '../state/AppStore';
@@ -11,6 +11,11 @@ import type { Route } from '../domain/types';
 
 const MAX_LENGTH = 4000;
 const quickReplies = ['Доброго дня! Це ще актуально?', 'Яка орієнтовна вартість?', 'Коли можна почати?'];
+
+// На комп’ютері Enter надсилає, а Shift+Enter починає новий рядок. На телефоні Enter завжди новий рядок.
+const enterSends = () => Platform.OS === 'web' && typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+// Поле росте разом із текстом. У браузері для цього потрібна властивість, якої немає у стилях React Native.
+const growing = Platform.OS === 'web' ? { rows: 1, style: { fieldSizing: 'content' } as object } : { style: null };
 
 // Чернетки на час сесії, окремо для кожного користувача та чату.
 const drafts = new Map<string, string>();
@@ -196,6 +201,13 @@ function ChatView({ id, navigate, onBack }: ChatProps) {
     finally { sending.current = false; setBusy(false); }
   }
 
+  function onKey(event: TextInputKeyPressEvent) {
+    const { key, shiftKey, isComposing } = event.nativeEvent as TextInputKeyPressEvent['nativeEvent'] & { shiftKey?: boolean; isComposing?: boolean };
+    if (key !== 'Enter' || shiftKey || isComposing || !enterSends()) return;
+    event.preventDefault();
+    void send();
+  }
+
   async function attach() {
     setError('');
     try { const image = await pickPhoto(); if (image) setAttachment(image); } catch { setError('Не вдалося додати фотографію.'); }
@@ -245,7 +257,7 @@ function ChatView({ id, navigate, onBack }: ChatProps) {
       {blocked ? <View style={{ padding: 20 }}><Notice>Користувача заблоковано. Розблокувати його можна у вашому профілі.</Notice></View> :
         <Row style={{ gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: C.line, alignItems: 'flex-end' }}>
           <RoundButton icon="paperclip" label="Прикріпити фотографію" onPress={() => { void attach(); }} />
-          <View style={{ flex: 1 }}><Field accessibilityLabel="Повідомлення" placeholder="Ваше повідомлення…" value={text} onChangeText={changeText} multiline maxLength={MAX_LENGTH} style={{ minHeight: 48, maxHeight: 120, marginBottom: -18, paddingTop: 13 }} /></View>
+          <View style={{ flex: 1 }}><Field accessibilityLabel="Повідомлення" placeholder="Ваше повідомлення…" value={text} onChangeText={changeText} onKeyPress={onKey} multiline maxLength={MAX_LENGTH} rows={growing.rows} style={[{ height: 'auto', minHeight: 48, maxHeight: 120, marginBottom: -18, paddingTop: 13 }, growing.style]} /></View>
           <Pressable accessibilityRole="button" accessibilityLabel="Надіслати повідомлення" disabled={!canSend} onPress={() => { void send(); }} style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: C.lime, justifyContent: 'center', alignItems: 'center', opacity: canSend ? 1 : 0.4 }}>{busy ? <ActivityIndicator color={C.dark} /> : <Icon name="arrow-up" color={C.dark} />}</Pressable>
         </Row>}
     </KeyboardAvoidingView>

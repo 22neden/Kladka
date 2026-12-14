@@ -1,1 +1,1 @@
-Актуальний список змін v1.2 знаходиться у ../CHANGELOG_UA.md.
+Список змін: [../../docs/CHANGELOG_UA.md](../../docs/CHANGELOG_UA.md).

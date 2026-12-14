@@ -1,0 +1,39 @@
+# Перевіряє всю платформу після кожного push: спільні правила, типи, тести, збірки Android та iOS і повний сценарій у браузері.
+name: Перевірка платформи
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/*/package-lock.json
+      - name: Залежності
+        run: npm run setup
+      - name: Спільні правила, типи, лінт і тести
+        run: npm run verify
+      - name: Сервер на справжній MongoDB
+        run: npm run test:integration
+      - name: Android та iOS збираються
+        working-directory: apps/frontend
+        run: npm run export:android && npm run export:ios
+        env:
+          EXPO_PUBLIC_API_URL: https://api.example.test
+      - name: Браузер для тесту
+        working-directory: apps/frontend
+        run: npx playwright install --with-deps chromium
+      - name: Сайт, API, база та адмінпанель разом
+        run: npm run test:platform

@@ -1,4 +1,5 @@
 services:
+  # Одна адреса для всієї платформи: сайт (/), API (/api) та адмінпанель (/admin). Android та iOS звертаються сюди ж.
   - type: web
     name: kladka-api
     runtime: node
@@ -30,6 +31,13 @@ services:
         sync: false
       - key: MODERATION_MODE
         value: manual
+      # Хто має доступ до /admin: email уже зареєстрованих користувачів через кому.
+      - key: ADMIN_EMAILS
+        sync: false
+      # Контакт, який показує сторінка /privacy.
+      - key: SUPPORT_EMAIL
+        sync: false
+  # Необов’язково: той самий сайт окремою статичною адресою. Його адресу додайте до APP_ORIGINS.
   - type: web
     name: kladka-web
     runtime: static

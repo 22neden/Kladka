@@ -7,7 +7,7 @@ import * as Crypto from 'expo-crypto';
 import { createUuid } from './uuid';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { File } from 'expo-file-system';
-import { api, hasBackend, setSession, type ApiSession } from './api';
+import { api, ApiError, hasBackend, setSession, type ApiSession } from './api';
 WebBrowser.maybeCompleteAuthSession();
 const exchanges = new Map<string, Promise<void>>();
 export async function completeOAuthCode(code: string) {
@@ -19,7 +19,14 @@ export async function completeOAuthCode(code: string) {
   })());
   return exchanges.get(code)!;
 }
-export async function signIn(provider: 'google' | 'facebook') {
+export type LoginProvider = 'google' | 'facebook';
+/** Logins the server has keys for. An older server cannot tell, so both buttons stay there. */
+export async function loginProviders(): Promise<LoginProvider[]> {
+  if (!hasBackend) return [];
+  try { return (await api<{ providers: LoginProvider[] }>('/api/auth/providers', { authenticated: false })).providers; }
+  catch (e) { return e instanceof ApiError && e.status === 404 ? ['google', 'facebook'] : []; }
+}
+export async function signIn(provider: LoginProvider) {
   if (!hasBackend) throw new Error('Сервіс входу ще не підключено.');
   if (Platform.OS !== 'web' && Constants.executionEnvironment === ExecutionEnvironment.StoreClient) throw new Error('У Expo Go використовуйте email. Google/Facebook доступні у вебверсії та власній збірці застосунку.');
   const verifier = createUuid() + createUuid();

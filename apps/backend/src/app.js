@@ -5,34 +5,42 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {randomInt}=require('node:crypto');
 const m=require('./models');
-const {ApiError,fail,hash,token,otpHash,text,email,password,choice,passwordHash,verifyPassword,publicProfile,wire}=require('./security');
+const {fail,hash,token,otpHash,text,email,password,choice,passwordHash,verifyPassword,publicProfile,wire,wireListing}=require('./security');
 const {registerOAuth}=require('./oauth');
-const categories=['demolition','foundation','building','roof','electric','plumbing','ventilation','rough','drywall','tile','painting','flooring','windows','landscape'];
+const {registerSearch,isOpenMaster}=require('./search');
+const {registerAdmin}=require('./admin');
+const {published,listingIndex,syncUser}=require('./search-index');
+const {privacyPage}=require('./privacy');
+const {version}=require('../package.json');
+const categories=require('./domain').categories.map(x=>x.id);
 function createApp(c,sendMail) {
  const app=express();app.disable('x-powered-by');app.set('trust proxy',1);
  const webRoot=path.join(__dirname,'..','public');
  const webIndex=path.join(webRoot,'index.html');
- app.use(cors({origin(origin,cb){cb(null,!origin||c.origins.includes(origin));}}));
+ app.use(cors({origin(origin,cb){cb(null,!origin||c.origins.includes(origin));},maxAge:7200}));
  app.use((req,res,next)=>{res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store'});next();});
- app.use(express.static(webRoot));
+ // Файли збірки мають хеш у назві, тож удруге їх не завантажують. Відео й іконки змінюються рідко: вистачить перевірки раз на добу.
+ const lasting=file=>/^(_expo[\\/]static|assets)[\\/].*[.-][0-9a-f]{32}(@\dx)?\.\w+$/.test(file)?'public, max-age=31536000, immutable':/^(video|icons)[\\/]/.test(file)&&'public, max-age=86400';
+ app.use(express.static(webRoot,{setHeaders(res,file){const cache=lasting(path.relative(webRoot,file));if(cache)res.set('Cache-Control',cache);}}));
  app.use(express.json({limit:'7mb'}));
  app.use('/api',(req,_res,next)=>{if(req.body===undefined)req.body={};if(!req.body||typeof req.body!=='object'||Array.isArray(req.body))fail(400,'Очікується JSON-об’єкт.');next();});
- app.get('/',(_req,res)=>fs.existsSync(webIndex)?res.sendFile(webIndex):res.json({message:'Бекенд Kladka працює!',version:'1.2.0'}));
+ app.get('/',(_req,res)=>fs.existsSync(webIndex)?res.sendFile(webIndex):res.json({message:'Бекенд Kladka працює!',version}));
+ app.get('/privacy',(_req,res)=>res.type('html').send(privacyPage(c.support)));
  app.get('/terms',(_req,res)=>res.type('html').send('<!doctype html><html lang="uk"><meta charset="utf-8"><title>Умови використання Kladka.UA</title><body><main><h1>Умови використання Kladka.UA</h1><p>Використовуючи Kladka.UA, ви погоджуєтеся на створення облікового запису та обробку даних, необхідних для роботи сервісу.</p><p>Користувач відповідає за достовірність оголошень, повідомлень і завантажених матеріалів та не має розміщувати незаконний або шкідливий контент.</p><p>Ми можемо видаляти матеріали, що порушують ці умови, і обмежувати доступ до сервісу у разі зловживань.</p><p>Версія умов: 2026-11-15.</p></main></body></html>'));
  app.get('/health',(_req,res)=>res.status(mongoose.connection.readyState===1?200:503).json({ok:mongoose.connection.readyState===1}));
  async function limit(key,max,ms) {
   if(c.testNoRate) return;
   const slot=Math.floor(Date.now()/ms),_id=hash(`${key}:${slot}`);
-  let r;try {r=await m.Rate.findOneAndUpdate({_id},{$inc:{count:1},$setOnInsert:{expires:new Date((slot+2)*ms)}},{upsert:true,new:true});}catch(e){if(e.code!==11000)throw e;r=await m.Rate.findOneAndUpdate({_id},{$inc:{count:1}},{new:true});}
+  let r;try {r=await m.Rate.findOneAndUpdate({_id},{$inc:{count:1},$setOnInsert:{expires:new Date((slot+2)*ms)}},{upsert:true,returnDocument:'after'});}catch(e){if(e.code!==11000)throw e;r=await m.Rate.findOneAndUpdate({_id},{$inc:{count:1}},{returnDocument:'after'});}
   if(r.count>max) fail(429,'Забагато спроб. Зачекайте та повторіть.');
  }
- app.use('/api',async(req,_res,next)=>{await limit('all:'+req.ip,600,300000);next();});
+ app.use('/api',async(req,_res,next)=>{await limit('all:'+req.ip,1500,300000);next();});
  app.use('/api/auth',async(req,_res,next)=>{await limit('auth:'+req.ip,40,900000);next();});
- const sessionPayload=async u=>{const raw=token();await m.Session.create({user_id:u._id,hash:hash(raw),expires:new Date(Date.now()+30*86400000)});return {token:raw,user:{id:u._id,email:u.email}};};
+ const sessionPayload=async u=>{if(u.banned_at)fail(403,'Акаунт заблоковано адміністрацією. Зверніться до підтримки.','banned');const raw=token();await m.Session.create({user_id:u._id,hash:hash(raw),expires:new Date(Date.now()+30*86400000)});return {token:raw,user:{id:u._id,email:u.email}};};
  async function auth(req,_res,next) {
   const raw=req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
-  const s=raw?await m.Session.findOne({hash:hash(raw),expires:{$gt:new Date()}}):null;
-  const u=s?await m.User.findOne({_id:s.user_id,verified:true,deleting:false}):null;
+  const s=raw?await m.Session.findOne({hash:hash(raw),kind:{$ne:'admin'},expires:{$gt:new Date()}}):null;
+  const u=s?await m.User.findOne({_id:s.user_id,verified:true,deleting:false,banned_at:null}):null;
   if(!u)fail(401,'Увійдіть у свій акаунт.','session_expired');req.user=u;req.session=s;next();
  }
  async function issue(u,kind) {
@@ -40,12 +48,12 @@ function createApp(c,sendMail) {
   const old=await m.Challenge.findOne({user_id:u._id,kind});
   if(old?.sent_at && Date.now()-old.sent_at.getTime()<60000)fail(429,'Наступний код можна надіслати через хвилину.');
   const code=String(randomInt(100000,1000000));
-  const record=await m.Challenge.findOneAndUpdate({user_id:u._id,kind},{$set:{hash:otpHash(c.secret,u._id,kind,code),attempts:0,expires:new Date(Date.now()+600000),sent_at:new Date()}},{new:true,upsert:true});
+  const record=await m.Challenge.findOneAndUpdate({user_id:u._id,kind},{$set:{hash:otpHash(c.secret,u._id,kind,code),attempts:0,expires:new Date(Date.now()+600000),sent_at:new Date()}},{returnDocument:'after',upsert:true});
   try{await sendMail(u.email,code,kind);}catch(e){await m.Challenge.deleteOne({_id:record._id,hash:record.hash});throw e;}
  }
  async function consume(u,kind,code) {
   if(typeof code!=='string'||!/^\d{6}$/.test(code))fail(400,'Введіть шестизначний код.');
-  const challenge=await m.Challenge.findOneAndUpdate({user_id:u._id,kind,expires:{$gt:new Date()},attempts:{$lt:5}},{$inc:{attempts:1}},{new:true});
+  const challenge=await m.Challenge.findOneAndUpdate({user_id:u._id,kind,expires:{$gt:new Date()},attempts:{$lt:5}},{$inc:{attempts:1}},{returnDocument:'after'});
   if(!challenge||challenge.hash!==otpHash(c.secret,u._id,kind,code))fail(400,'Код недійсний або прострочений.','otp_expired');
   const deleted=await m.Challenge.deleteOne({_id:challenge._id,hash:challenge.hash});
   if(!deleted.deletedCount)fail(400,'Код уже використано.');
@@ -82,15 +90,26 @@ function createApp(c,sendMail) {
   const h=await passwordHash(p);await mongoose.connection.transaction(async session=>{await m.User.updateOne({_id:req.user._id},{$set:{passwordHash:h}},{session});await m.Session.deleteMany({user_id:req.user._id,_id:{$ne:req.session._id}},{session});});res.json({ok:true});
  });
  registerOAuth(app,c,{sessionPayload,terms,limit});
+ registerAdmin(app,c,{issue,consume,limit});
+ /** At most one letter in six hours, however many listings wait for the review. Not awaited: the author does not wait for the mail. */
+ async function remindAdmins(){
+  if(!(c.admins||[]).length||c.moderation==='auto')return;
+  try{
+   await m.Rate.create({_id:hash('remind-admins:'+Math.floor(Date.now()/21600000)),count:1,expires:new Date(Date.now()+43200000)});
+   const pending=await m.Listing.countDocuments({moderation_status:'pending',status:'active'});
+   for(const to of c.admins)await sendMail(to,String(pending),'pending');
+  }catch(e){if(e.code!==11000)console.error('Нагадування адміністраторам не надіслано.');}
+ }
  async function isBlocked(a,b){return Boolean(await m.Block.exists({$or:[{blocker_id:a,blocked_id:b},{blocker_id:b,blocked_id:a}]}));}
  async function conversationFor(id,uid,writing=false){const v=await m.Conversation.findOne({_id:text(id,1,80),$or:[{participant_a:uid},{participant_b:uid}]});if(!v)fail(404,'Чат недоступний.');if(writing&&await isBlocked(v.participant_a,v.participant_b))fail(403,'Надсилання заборонено через блокування.');return v;}
  async function visibleListing(id,uid){
   const l=await m.Listing.findById(text(id,1,80));if(!l)fail(404,'Оголошення недоступне.');
   const workflowAccess=await m.Order.exists({request_id:l._id,$or:[{customer_id:uid},{provider_id:uid}]});
   if(l.owner_id!==uid&&(l.status!=='active'||l.moderation_status!=='approved')&&!workflowAccess)fail(404,'Оголошення недоступне.');
-  if(l.owner_id!==uid&&await isBlocked(uid,l.owner_id))fail(404,'Оголошення недоступне.');
+  if(l.owner_id!==uid&&(l.owner?.active===false||await isBlocked(uid,l.owner_id)))fail(404,'Оголошення недоступне.');
   return l;
  }
+ registerSearch(app,{auth,limit,isBlocked});
  const mediaUrl=id=>`${c.publicUrl}/api/media/${id}`;
  async function ownedImage(url,uid){if(!url)return '';const id=url.startsWith(c.publicUrl+'/api/media/')?url.slice((c.publicUrl+'/api/media/').length):'';if(!id||!await m.Media.exists({_id:id,owner_id:uid,visibility:'public'}))fail(400,'Фото не належить цьому акаунту.');return url;}
  app.get('/api/workspace',auth,async(req,res)=>{
@@ -99,19 +118,31 @@ function createApp(c,sendMail) {
   const hidden=blocks.map(b=>b.blocker_id===uid?b.blocked_id:b.blocker_id);
   const [userOffers,userOrders]=await Promise.all([m.Offer.find({provider_id:uid}).select('request_id').lean(),m.Order.find({$or:[{customer_id:uid},{provider_id:uid}]}).select('request_id').lean()]);
   const workflowListingIds=[...new Set([...userOffers,...userOrders].map(item=>item.request_id))];
-  const listings=await m.Listing.find({$or:[{owner_id:uid},{owner_id:{$nin:hidden},status:'active',moderation_status:'approved'},{_id:{$in:workflowListingIds}}]}).sort({created_at:-1}).limit(1000).lean();
   const conversations=await m.Conversation.find({$or:[{participant_a:uid},{participant_b:uid}]}).sort({updated_at:-1}).limit(200).lean();
+  const favorites=await m.Favorite.find({user_id:uid}).lean();
+  // Новий застосунок шукає на сервері, тому просить лише своє. Без scope відповідь містить увесь каталог, як і раніше.
+  const visible={owner_id:{$nin:hidden},...published,'owner.active':{$ne:false},...(req.query.scope==='own'?{_id:{$in:[...favorites.map(f=>f.listing_id),...conversations.map(v=>v.listing_id)]}}:{})};
+  const listings=await m.Listing.find({$or:[{owner_id:uid},visible,{_id:{$in:workflowListingIds}}]}).select('-terms -place_keys').sort({created_at:-1}).limit(1000).lean();
   const messages=[];for(const v of conversations){const batch=await m.Message.find({conversation_id:v._id}).sort({created_at:-1}).limit(200).lean();messages.push(...batch);}
   const ids=[...new Set([uid,...listings.map(l=>l.owner_id),...conversations.flatMap(v=>[v.participant_a,v.participant_b])])];
-  const profiles=await m.User.find({_id:{$in:ids},deleting:false}).select('profile').lean();
-  const [favorites,reads,offers,orders]=await Promise.all([m.Favorite.find({user_id:uid}).lean(),m.Read.find({user_id:uid}).lean(),m.Offer.find({$or:[{provider_id:uid},{request_id:{$in:listings.filter(l=>l.owner_id===uid).map(l=>l._id)}}]}).sort({updated_at:-1}).limit(500).lean(),m.Order.find({$or:[{customer_id:uid},{provider_id:uid}]}).sort({updated_at:-1}).limit(200).lean()]);
-  res.json({profile:publicProfile(req.user),profiles:profiles.map(publicProfile),settings:{phone:req.user.phone,newsletter_opt_in:req.user.newsletter_opt_in},listings:listings.map(wire),conversations:conversations.map(wire),messages:messages.map(wire).sort((a,b)=>a.created_at-b.created_at),favorites:favorites.map(f=>f.listing_id),blocked:blocks.filter(b=>b.blocker_id===uid).map(b=>b.blocked_id),readAt:Object.fromEntries(reads.map(r=>[r.conversation_id,r.last_read_at])),offers:offers.map(wire),orders:orders.map(wire),limits:{listings:1000,conversations:200,messagesPerConversation:200,offers:500,orders:200}});
+  const [reads,offers,orders,reviews]=await Promise.all([m.Read.find({user_id:uid}).lean(),m.Offer.find({$or:[{provider_id:uid},{request_id:{$in:listings.filter(l=>l.owner_id===uid).map(l=>l._id)}}]}).sort({updated_at:-1}).limit(500).lean(),m.Order.find({$or:[{customer_id:uid},{provider_id:uid}]}).sort({updated_at:-1}).limit(200).lean(),m.Review.find({author_id:uid}).lean()]);
+  // Майстрів, які надіслали пропозиції, замовник має бачити на ім’я, навіть якщо в них немає оголошень.
+  ids.push(...offers.map(o=>o.provider_id),...orders.flatMap(o=>[o.provider_id,o.customer_id]));
+  // Ім’я заблокованого потрібне, щоб знати, кого розблоковувати.
+  if(req.query.scope==='own')ids.push(...blocks.filter(b=>b.blocker_id===uid).map(b=>b.blocked_id));
+  const profiles=await m.User.find({_id:{$in:[...new Set(ids)]},deleting:false}).select('profile stats').lean();
+  res.json({profile:publicProfile(req.user),profiles:profiles.map(publicProfile),settings:{phone:req.user.phone,newsletter_opt_in:req.user.newsletter_opt_in},...((c.admins||[]).includes(req.user.email)?{admin:true}:{}),reviews:reviews.map(wire),listings:listings.map(l=>wireListing(l,uid)),conversations:conversations.map(wire),messages:messages.map(wire).sort((a,b)=>a.created_at-b.created_at),favorites:favorites.map(f=>f.listing_id),blocked:blocks.filter(b=>b.blocker_id===uid).map(b=>b.blocked_id),readAt:Object.fromEntries(reads.map(r=>[r.conversation_id,r.last_read_at])),offers:offers.map(wire),orders:orders.map(wire),limits:{listings:1000,conversations:200,messagesPerConversation:200,offers:500,orders:200}});
  });
  app.patch('/api/profile',auth,async(req,res)=>{
   const b=req.body,profile={name:text(b.name,1,80),city:text(b.city,0,80),bio:text(b.bio,0,1500),role:choice(b.role,['customer','professional']),avatar_url:await ownedImage(text(b.avatar_url||'',0,2048),req.user._id),specialties:b.specialties||[],experience_years:b.experience_years??0,availability:choice(b.availability||'available',['available','busy'])};
   if(!Array.isArray(profile.specialties)||profile.specialties.length>8||profile.specialties.some(s=>!categories.includes(s)))fail(400,'Перевірте спеціалізації.');
   if(!Number.isInteger(profile.experience_years)||profile.experience_years<0||profile.experience_years>80)fail(400,'Досвід: 0–80 років.');
-  await m.User.updateOne({_id:req.user._id},{$set:{profile}});res.json({ok:true});
+  // Старі версії застосунку не знають про бригади, тому без цих полів лишаємо збережене.
+  const saved=req.user.profile||{},type=b.provider_type===undefined?saved.provider_type:b.provider_type===null?undefined:choice(b.provider_type,['master','team']);
+  const size=b.team_size===undefined?saved.team_size:b.team_size;
+  if(type)profile.provider_type=type;
+  if(type==='team'&&size!=null){if(!Number.isInteger(size)||size<2||size>500)fail(400,'У бригаді має бути від 2 до 500 людей.');profile.team_size=size;}
+  await m.User.updateOne({_id:req.user._id},{$set:{profile}});await syncUser(req.user._id);res.json({ok:true});
  });
  app.patch('/api/settings',auth,async(req,res)=>{
   const phone=text(req.body.phone,0,24),news=req.body.newsletter_opt_in;if(typeof news!=='boolean'||phone&&!/^\+?[0-9 ()-]{7,24}$/.test(phone))fail(400,'Перевірте налаштування.');
@@ -125,9 +156,10 @@ function createApp(c,sendMail) {
   const images=[];for(const url of b.images)images.push(await ownedImage(text(url,1,2048),uid));
   return {kind:choice(b.kind,['service','request']),title:text(b.title,8,100),description:text(b.description,30,5000),category:choice(b.category,categories),city:text(b.city,2,80),price,unit:text(b.unit||'',0,30),team_name:text(b.team_name||'',0,100),images,work_items:b.work_items||[],urgency:b.urgency||undefined};
  }
- app.post('/api/listings',auth,async(req,res)=>{await limit('listing:'+req.user._id,20,3600000);const input=await listingInput(req.body,req.user._id);const l=await m.Listing.create({...input,owner_id:req.user._id,moderation_status:c.moderation==='auto'?'approved':'pending'});res.status(201).json(wire(l));});
- app.patch('/api/listings/:id',auth,async(req,res)=>{const input=await listingInput(req.body,req.user._id);const l=await m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id},{$set:{...input,moderation_status:c.moderation==='auto'?'approved':'pending'}},{new:true});if(!l)fail(404,'Оголошення недоступне.');res.json(wire(l));});
- app.patch('/api/listings/:id/status',auth,async(req,res)=>{const status=choice(req.body.status,['active','closed','hidden']);const l=await m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id},{$set:{status}},{new:true});if(!l)fail(404,'Оголошення недоступне.');res.json({ok:true});});
+ const review={moderation_status:c.moderation==='auto'?'approved':'pending',moderation_note:''};
+ app.post('/api/listings',auth,async(req,res)=>{await limit('listing:'+req.user._id,20,3600000);const input=await listingInput(req.body,req.user._id);const l=await m.Listing.create({...input,...listingIndex(input),...review,owner_id:req.user._id});await syncUser(req.user._id);void remindAdmins();res.status(201).json(wireListing(l,req.user._id));});
+ app.patch('/api/listings/:id',auth,async(req,res)=>{const input=await listingInput(req.body,req.user._id);const l=await m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id},{$set:{...input,...listingIndex(input),...review}},{returnDocument:'after'});if(!l)fail(404,'Оголошення недоступне.');await syncUser(req.user._id);void remindAdmins();res.json(wireListing(l,req.user._id));});
+ app.patch('/api/listings/:id/status',auth,async(req,res)=>{const status=choice(req.body.status,['active','closed','hidden']);const l=await m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id},{$set:{status}},{returnDocument:'after'});if(!l)fail(404,'Оголошення недоступне.');await syncUser(req.user._id);res.json({ok:true});});
  app.put('/api/favorites/:id',auth,async(req,res)=>{await visibleListing(req.params.id,req.user._id);await m.Favorite.updateOne({user_id:req.user._id,listing_id:req.params.id},{$setOnInsert:{user_id:req.user._id,listing_id:req.params.id}},{upsert:true});res.json({ok:true});});
  app.delete('/api/favorites/:id',auth,async(req,res)=>{await m.Favorite.deleteOne({user_id:req.user._id,listing_id:req.params.id});res.json({ok:true});});
  app.post('/api/requests/:id/offers',auth,async(req,res)=>{
@@ -137,7 +169,7 @@ function createApp(c,sendMail) {
   const message=text(req.body.message||'',0,2000),unit=text(req.body.unit||request.unit||'',0,30);
   const existing=await m.Offer.findOne({request_id:request._id,provider_id:req.user._id});
   if(existing?.status==='accepted')fail(409,'Цю пропозицію вже прийнято.');
-  const offer=existing?await m.Offer.findOneAndUpdate({_id:existing._id},{$set:{message,price,unit,status:'pending',updated_at:new Date()}},{new:true}):await m.Offer.create({request_id:request._id,provider_id:req.user._id,message,price,unit});
+  const offer=existing?await m.Offer.findOneAndUpdate({_id:existing._id},{$set:{message,price,unit,status:'pending',updated_at:new Date()}},{returnDocument:'after'}):await m.Offer.create({request_id:request._id,provider_id:req.user._id,message,price,unit});
   res.status(existing?200:201).json(wire(offer));
  });
  app.get('/api/requests/:id/offers',auth,async(req,res)=>{
@@ -150,7 +182,7 @@ function createApp(c,sendMail) {
   const request=await m.Listing.findById(offer.request_id);if(!request)fail(404,'Заявка недоступна.');
   if(status==='withdrawn'&&offer.provider_id!==req.user._id)fail(403,'Відкликати можна лише власну пропозицію.');
   if(status==='rejected'&&request.owner_id!==req.user._id)fail(403,'Відхилити пропозицію може лише автор заявки.');
-  const updated=await m.Offer.findOneAndUpdate({_id:offer._id,status:'pending'},{$set:{status,updated_at:new Date()}},{new:true});res.json(wire(updated));
+  const updated=await m.Offer.findOneAndUpdate({_id:offer._id,status:'pending'},{$set:{status,updated_at:new Date()}},{returnDocument:'after'});res.json(wire(updated));
  });
  app.post('/api/offers/:id/accept',auth,async(req,res)=>{
   const offer=await m.Offer.findById(text(req.params.id,1,80));if(!offer||offer.status!=='pending')fail(404,'Пропозиція недоступна.');
@@ -169,19 +201,36 @@ function createApp(c,sendMail) {
   const status=choice(req.body.status,['in_progress','completed','cancelled']);const order=await m.Order.findById(text(req.params.id,1,80));if(!order||![order.customer_id,order.provider_id].includes(req.user._id))fail(404,'Замовлення недоступне.');
   const allowed=(order.status==='accepted'&&['in_progress','cancelled'].includes(status))||(order.status==='in_progress'&&['completed','cancelled'].includes(status));if(!allowed)fail(409,'Цей перехід статусу неможливий.');
   const update={status,updated_at:new Date()};if(status==='completed')update.completed_at=new Date();
-  const updated=await m.Order.findOneAndUpdate({_id:order._id,status:order.status},{$set:update},{new:true});if(!updated)fail(409,'Замовлення вже оновлено.');
+  const updated=await m.Order.findOneAndUpdate({_id:order._id,status:order.status},{$set:update},{returnDocument:'after'});if(!updated)fail(409,'Замовлення вже оновлено.');
+  if(status==='completed')await syncUser(order.provider_id);
   res.json(wire(updated));
  });
+ async function finishedOrder(req){
+  const order=await m.Order.findOne({_id:text(req.params.id,1,80),customer_id:req.user._id});if(!order)fail(404,'Замовлення недоступне.');
+  if(order.status!=='completed')fail(409,'Відгук можна залишити після завершення роботи.');return order;
+ }
+ app.put('/api/orders/:id/review',auth,async(req,res)=>{
+  const rating=req.body.rating;if(!Number.isInteger(rating)||rating<1||rating>5)fail(400,'Поставте оцінку від 1 до 5.');
+  const body=text(req.body.text||'',0,1000),order=await finishedOrder(req);await limit('review:'+req.user._id,20,3600000);
+  const request=await m.Listing.findById(order.request_id).lean();
+  const saved=await m.Review.findOneAndUpdate({order_id:order._id},{$set:{rating,text:body,updated_at:new Date()},$setOnInsert:{order_id:order._id,author_id:req.user._id,provider_id:order.provider_id,category:request?.category}},{returnDocument:'after',upsert:true});
+  await syncUser(order.provider_id);res.json(wire(saved));
+ });
+ app.delete('/api/orders/:id/review',auth,async(req,res)=>{const order=await finishedOrder(req);await m.Review.deleteOne({order_id:order._id,author_id:req.user._id});await syncUser(order.provider_id);res.json({ok:true});});
  app.post('/api/conversations',auth,async(req,res)=>{
   const l=await visibleListing(req.body.listing_id,req.user._id);let peer=l.owner_id;
   if(l.owner_id===req.user._id){
-   // The request owner may start a chat with a master who sent an offer or holds the order.
+   // The request owner may write to a master who sent an offer or holds the order, and invite any listed master to a published request.
    if(!req.body.peer_id)fail(400,'Це ваше оголошення.');peer=text(req.body.peer_id,1,80);
-   if(peer===req.user._id||!await m.Offer.exists({request_id:l._id,provider_id:peer})&&!await m.Order.exists({request_id:l._id,provider_id:peer}))fail(404,'Майстер недоступний для чату.');
+   if(peer===req.user._id)fail(404,'Майстер недоступний для чату.');
    if(await isBlocked(req.user._id,peer))fail(403,'Надсилання заборонено через блокування.');
+   if(!await m.Offer.exists({request_id:l._id,provider_id:peer})&&!await m.Order.exists({request_id:l._id,provider_id:peer})){
+    if(l.kind!=='request'||l.status!=='active'||l.moderation_status!=='approved'||!await isOpenMaster(peer))fail(404,'Майстер недоступний для чату.');
+    await limit('invite:'+req.user._id,30,3600000);
+   }
   }
   const pair=[req.user._id,peer].sort(),query={participant_a:pair[0],participant_b:pair[1],listing_id:l._id};let v;
-  try{v=await m.Conversation.findOneAndUpdate(query,{$setOnInsert:query},{upsert:true,new:true});}catch(e){if(e.code!==11000)throw e;v=await m.Conversation.findOne(query);}res.json(wire(v));
+  try{v=await m.Conversation.findOneAndUpdate(query,{$setOnInsert:query},{upsert:true,returnDocument:'after'});}catch(e){if(e.code!==11000)throw e;v=await m.Conversation.findOne(query);}res.json(wire(v));
  });
  app.post('/api/conversations/:id/messages',auth,async(req,res)=>{
   await limit('message:'+req.user._id,60,60000);const v=await conversationFor(req.params.id,req.user._id,true),body=text(req.body.body||'',0,4000),image=req.body.image_path?text(req.body.image_path,1,80):null,client_id=text(req.body.client_id,1,80);
@@ -199,7 +248,7 @@ function createApp(c,sendMail) {
   const jpeg=data.length>3&&data[0]===255&&data[1]===216&&data[2]===255;const png=data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));if(!jpeg&&!png)fail(400,'Дозволено JPEG або PNG.');if(data.length>5*1024*1024)fail(413,'Максимум 5 МБ.');
   let media;
   await mongoose.connection.transaction(async session=>{
-   const owner=await m.User.findOneAndUpdate({_id:req.user._id,deleting:false,mediaBytes:{$lte:c.mediaLimit-data.length}},{$inc:{mediaBytes:data.length}},{new:true,session});
+   const owner=await m.User.findOneAndUpdate({_id:req.user._id,deleting:false,mediaBytes:{$lte:c.mediaLimit-data.length}},{$inc:{mediaBytes:data.length}},{returnDocument:'after',session});
    if(!owner)fail(413,'Ліміт фото акаунта вичерпано.');
    [media]=await m.Media.create([{owner_id:req.user._id,conversation_id:cid,visibility,mime:jpeg?'image/jpeg':'image/png',bytes:data.length,data}],{session});
   });
@@ -212,18 +261,20 @@ function createApp(c,sendMail) {
   res.type(media.mime).send(media.data);
  });
  app.delete('/api/account',auth,async(req,res)=>{
-  const uid=req.user._id;
+  const uid=req.user._id,reviewed=(await m.Review.find({author_id:uid}).select('provider_id').lean()).map(r=>r.provider_id);
   await mongoose.connection.transaction(async session=>{
    const convs=await m.Conversation.find({$or:[{participant_a:uid},{participant_b:uid}]}).session(session).select('_id');const ids=convs.map(v=>v._id);
    const listings=await m.Listing.find({owner_id:uid}).session(session).select('_id');const lids=listings.map(v=>v._id);
    await m.User.deleteOne({_id:uid},{session});await m.Session.deleteMany({user_id:uid},{session});await m.Challenge.deleteMany({user_id:uid},{session});
+   await m.Review.deleteMany({$or:[{author_id:uid},{provider_id:uid}]},{session});
    await m.Offer.deleteMany({$or:[{provider_id:uid},{request_id:{$in:lids}}]},{session});await m.Order.deleteMany({$or:[{customer_id:uid},{provider_id:uid},{request_id:{$in:lids}}]},{session});
    await m.Listing.deleteMany({owner_id:uid},{session});await m.Conversation.deleteMany({_id:{$in:ids}},{session});await m.Message.deleteMany({$or:[{sender_id:uid},{conversation_id:{$in:ids}}]},{session});
    await m.Media.deleteMany({$or:[{owner_id:uid},{conversation_id:{$in:ids}}]},{session});await m.Ticket.deleteMany({user_id:uid},{session});await m.Favorite.deleteMany({$or:[{user_id:uid},{listing_id:{$in:lids}}]},{session});
    await m.Read.deleteMany({$or:[{user_id:uid},{conversation_id:{$in:ids}}]},{session});await m.Block.deleteMany({$or:[{blocker_id:uid},{blocked_id:uid}]},{session});await m.Report.deleteMany({$or:[{reporter_id:uid},{reported_id:uid}]},{session});await m.Consent.deleteMany({user_id:uid},{session});await m.OAuth.deleteMany({user_id:uid},{session});
-  });res.json({ok:true});
+  });for(const id of new Set(reviewed))await syncUser(id);res.json({ok:true});
  });
- app.use((req,res,next)=>{if(req.method==='GET'&&!req.path.startsWith('/api')&&req.accepts('html')&&fs.existsSync(webIndex))return res.sendFile(webIndex);next();});
+ // Адреси сторінок не мають розширення. Якщо немає файлу, чесно відповідаємо 404, а не головною сторінкою.
+ app.use((req,res,next)=>{if(req.method==='GET'&&!req.path.startsWith('/api')&&!/\.\w+$/.test(req.path)&&req.accepts('html')&&fs.existsSync(webIndex))return res.sendFile(webIndex);next();});
  app.use('/api',(_req,_res)=>fail(404,'Маршрут не знайдено.'));
  app.use((err,_req,res,_next)=>{const status=err.status||(err.code===11000?409:500);res.status(status).json({error:status<500||err.status===503?err.message:'Помилка сервера. Спробуйте пізніше.',code:err.code&&typeof err.code==='string'?err.code:undefined});});
  return app;

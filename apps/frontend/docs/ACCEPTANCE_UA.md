@@ -1,1 +1,1 @@
-Актуальні сценарії приймання v1.2 знаходяться у ../../docs/ACCEPTANCE_UA.md.
+Приймання після розміщення: [../../../docs/ACCEPTANCE_UA.md](../../../docs/ACCEPTANCE_UA.md).

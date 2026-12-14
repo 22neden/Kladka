@@ -132,6 +132,8 @@ test(process.env.KLADKA_REAL_MONGO ? 'real MongoDB replica-set API integration' 
  });
  await t.test('OAuth unavailable fails clearly; PKCE grants are one-use',async()=>{
   await call('post','/api/auth/oauth/start',null,{provider:'facebook',redirect:cfg.redirects[0],challenge:'a'.repeat(64)}).expect(503);
+  const shown=async keys=>(await request(createApp({...cfg,...keys},async()=>{})).get('/api/auth/providers').expect(200)).body.providers;
+  assert.deepEqual([await shown({}),await shown({googleId:'id',googleSecret:'secret',facebookId:'id'})],[[],['google']]);
   const grant='b'.repeat(64),verifier='v'.repeat(64);
   await m.OAuth.create({hash:hash(grant),kind:'grant',user_id:a.user.id,challenge:hash(verifier),expires:new Date(Date.now()+60000)});
   await call('post','/api/auth/oauth/exchange',null,{code:grant,verifier:'wrong'.repeat(10)}).expect(400);

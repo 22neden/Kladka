@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { C, categories, shadow, workItems } from '../theme';
 import { Button, Icon, Row, T, type IconName } from './UI';
 import { Dots, Glow } from './Decor';
 import type { LandingProps } from './Landing';
+import { privacyUrl as privacy, supportEmail as support, termsUrl as terms } from '../lib/links';
 
 export const hasLanding = true;
 
@@ -14,9 +15,6 @@ export const hasLanding = true;
  */
 
 const totalWorks = Object.values(workItems).reduce((sum, list) => sum + list.length, 0);
-const support = process.env.EXPO_PUBLIC_SUPPORT_EMAIL;
-const terms = process.env.EXPO_PUBLIC_TERMS_URL;
-const privacy = process.env.EXPO_PUBLIC_PRIVACY_URL;
 const COOKIE_KEY = 'kladka.storage-notice';
 
 type SectionId = 'top' | 'how' | 'benefits' | 'mobile' | 'faq';
@@ -30,7 +28,9 @@ const tickers = (['rough', 'electric', 'plumbing', 'tile', 'painting', 'roof'] a
 const faq: [string, string][] = [
   ['Що таке Kladka.UA?', 'Майданчик, де замовники публікують заявки на будівельні роботи, а майстри й бригади — свої послуги. Ви знаходите одне одного, порівнюєте умови й домовляєтеся в чаті.'],
   ['Скільки коштує користування?', 'Реєстрація, публікація оголошень і заявок безкоштовні. Оплату за роботи ви погоджуєте напряму з виконавцем — Kladka.UA не проводить платежів.'],
-  ['Як знайти майстра?', 'Скористайтеся пошуком: оберіть вид і перелік робіт, ціну, місто та додаткові критерії — наприклад, лише майстрів із фото робіт або досвідом від 5 років.'],
+  ['Як знайти майстра?', 'У пошуку є окремі розділи: послуги, майстри та бригади, заявки. Оберіть вид робіт, місто, ціну й критерії — наприклад, лише бригади, лише вільні зараз або з рейтингом від 4,0 — і порядок: рекомендовані, дешевші, за рейтингом.'],
+  ['Звідки береться рейтинг?', 'З відгуків замовників. Відгук можна залишити лише після завершеного замовлення, один на кожне, і під ним стоїть ім’я автора.'],
+  ['Як працюють рекомендації?', 'Вище показуємо ближчих до вас, відповідних до вашої заявки або фаху, з добрими відгуками й повнішими оголошеннями. Перегляди та листування не аналізуємо, платного просування немає.'],
   ['Як отримати пропозиції на свою заявку?', 'Опишіть задачу та бюджет. Майстри надсилають ціну й коментар, ви порівнюєте їх і приймаєте одну — так створюється замовлення зі статусами «у роботі» та «завершено».'],
   ['Чому моє оголошення не видно одразу?', 'Нові оголошення проходять перевірку. Після схвалення вони з’являються в каталозі, а до того їх бачите лише ви.'],
   ['Чи перевіряєте ви майстрів?', 'Ми модеруємо оголошення та реагуємо на скарги, але не перевіряємо особу чи кваліфікацію. Досвід у профілі вказується зі слів користувача — уточнюйте деталі в чаті й дивіться фото робіт.'],
@@ -107,6 +107,8 @@ export function Landing({ form, formTitle, formSubtitle, onRegister, onLogin }: 
   const go = (id: SectionId) => scroll.current?.scrollTo({ y: Math.max(0, (offsets.current[id] ?? 0) - 12), animated: true });
   // The form sits beside the hero on desktop and below it on phones, so scroll to the card itself.
   const toForm = () => { const card = document.getElementById('auth'); if (card) card.scrollIntoView({ behavior: 'smooth', block: wide ? 'center' : 'start' }); else go('top'); };
+  // Поле для коду з листа коротше за форму реєстрації: без цього на телефоні воно лишається вище за екран.
+  useEffect(() => { const card = document.getElementById('auth'); if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [formTitle]);
   const register = () => { onRegister(); toForm(); };
   const login = () => { onLogin(); toForm(); };
   const inner = { width: '100%' as const, maxWidth: 1180, alignSelf: 'center' as const, paddingHorizontal: pad };
@@ -184,7 +186,7 @@ export function Landing({ form, formTitle, formSubtitle, onRegister, onLogin }: 
         <View style={[inner, { paddingVertical: wide ? 96 : 64, gap: 36 }]}>
           <View style={{ maxWidth: 680 }}><Eyebrow>ПЕРЕВАГИ</Eyebrow><T weight="display" style={h2}>Усе для ремонту — в одному місці.</T></View>
           <View style={cols}>
-            {([['search', 'Точний пошук', 'Вид і перелік робіт, ціна, місто та додаткові критерії.'], ['shield', 'Безпечніше разом', 'Модерація, скарги й блокування захищають від спаму.'], ['user-check', 'Профілі майстрів', 'Спеціалізації, досвід і фото робіт перед першим повідомленням.']] as const).map(([icon, title, body]) =>
+            {([['search', 'Точний пошук', 'Послуги, майстри й бригади за видом робіт, містом, ціною та рейтингом.'], ['shield', 'Безпечніше разом', 'Модерація, скарги й блокування захищають від спаму.'], ['user-check', 'Профілі майстрів', 'Фах, досвід, фото робіт і відгуки замовників ще до першого повідомлення.']] as const).map(([icon, title, body]) =>
               <View key={title} style={[colItem(3), { backgroundColor: C.card, borderRadius: 24, padding: 24, gap: 12, borderWidth: 1, borderColor: C.line, boxShadow: shadow.soft }]}><View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: C.lime, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={22} color={C.dark} /></View><T weight="bold" style={{ fontSize: 18 }}>{title}</T><T style={{ color: C.muted, lineHeight: 23 }}>{body}</T></View>)}
           </View>
           <View style={cols}>

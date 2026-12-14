@@ -5,6 +5,7 @@ import { back } from '../lib/navigation';
 import { authError } from '../lib/emailAuth';
 import { changePassword as updatePassword } from '../lib/api';
 import { passwordRules } from '../lib/authValidation';
+import { privacyUrl, supportEmail, termsUrl } from '../lib/links';
 import { useStore } from '../state/AppStore';
 import { Button, Divider, Field, Header, Icon, Notice, Page, T } from '../components/UI';
 export default function Settings() {
@@ -35,7 +36,7 @@ export default function Settings() {
     <Divider /><T weight="bold" style={{ fontSize: 20, marginBottom: 16 }}>Безпека</T>
     {store.remote ? <><Field label="Поточний пароль" accessibilityLabel="Поточний пароль" value={current} onChangeText={setCurrent} secureTextEntry autoCapitalize="none" editable={!busy} /><Field label="Новий пароль" accessibilityLabel="Новий пароль" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" editable={!busy} /><T style={{ color: C.muted, marginBottom: 16 }}>Від 9 символів, велика й мала літери, мінімум одна цифра.</T><Field label="Повтор нового пароля" value={repeat} onChangeText={setRepeat} secureTextEntry autoCapitalize="none" editable={!busy} /><Button title="Змінити пароль" variant="secondary" busy={busy} disabled={!current || !passwordRules(password).every(r => r.valid) || password !== repeat} onPress={() => { void act(changePassword, 'Пароль змінено.'); }} /><T style={{ color: C.muted, fontSize: 12, marginTop: 12 }}>Якщо пароль забутий або ви входили через соцмережу, скористайтеся відновленням на екрані входу.</T></> : <Notice>У локальному режимі пароль не створюється. Дані зберігаються тільки на цьому пристрої.</Notice>}
     <Divider /><T weight="bold" style={{ fontSize: 20, marginBottom: 16 }}>Документи та підтримка</T>
-    {([{ title: 'Умови використання', url: process.env.EXPO_PUBLIC_TERMS_URL }, { title: 'Політика приватності', url: process.env.EXPO_PUBLIC_PRIVACY_URL }, { title: 'Написати підтримці', url: process.env.EXPO_PUBLIC_SUPPORT_EMAIL ? 'mailto:' + process.env.EXPO_PUBLIC_SUPPORT_EMAIL : undefined }]).map(item => <View key={item.title} style={{ marginBottom: 10 }}><Button title={item.title} variant="secondary" disabled={busy} onPress={() => { void act(async () => { if (!item.url) throw new Error('Цей розділ ще готується до публікації.'); await Linking.openURL(item.url); }, ''); }} /></View>)}
+    {([{ title: 'Умови використання', url: termsUrl }, { title: 'Політика приватності', url: privacyUrl }, { title: 'Написати підтримці', url: supportEmail && 'mailto:' + supportEmail }]).map(item => <View key={item.title} style={{ marginBottom: 10 }}><Button title={item.title} variant="secondary" disabled={busy} onPress={() => { void act(async () => { if (!item.url) throw new Error('Цей розділ ще готується до публікації.'); await Linking.openURL(item.url); }, ''); }} /></View>)}
     {error ? <T accessibilityRole="alert" style={{ color: C.danger, marginVertical: 16 }}>{error}</T> : null}
     {message ? <T accessibilityLiveRegion="polite" style={{ color: C.accent, marginVertical: 16 }}>{message}</T> : null}
   </ScrollView></Page>;

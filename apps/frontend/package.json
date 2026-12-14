@@ -1,6 +1,6 @@
 {
   "name": "only-constructions",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/manrope": "^0.4.3",
@@ -50,12 +50,13 @@
     "web": "expo start --web --go",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "export:ios": "expo export --platform ios",
+    "build:domain": "node scripts/build-domain.cjs",
+    "check:domain": "node scripts/build-domain.cjs --check",
+    "export:android": "expo export --platform android --output-dir dist-android",
+    "export:ios": "expo export --platform ios --output-dir dist-ios",
     "export:web": "expo export --platform web",
     "tunnel": "expo start --go --tunnel",
-    "lint": "expo lint",
-    "test:ui": "npm run export:web && node tests/ui-smoke.cjs",
-    "test:browser": "npm run export:web && node tests/browser-smoke.cjs"
+    "lint": "expo lint"
   },
   "private": true
 }

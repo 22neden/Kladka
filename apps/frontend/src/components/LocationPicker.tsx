@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { C } from '../theme';
-import { centres, isKnownPlace, matchesPlace, normalizePlace, placeTree, regionOf, searchPlaces, suggestCities, type Place } from '../domain/places';
+import { centres, isKnownPlace, normalizePlace, placeTree, regionOf, searchPlaces, suggestCities, type Place } from '../domain/places';
+import { countPlace, type Facets } from '../domain/search';
 import { Button, Chip, Field, Icon, Row, T, type IconName } from './UI';
 
 const kindIcon: Record<Place['kind'], IconName> = { city: 'map-pin', raion: 'map', region: 'layers' };
@@ -28,14 +29,14 @@ function PlaceTile({ title, icon, count, active, onPress, half = false }: { titl
   </Pressable>;
 }
 
-/** Chooses a city, raion or region. `cities` are the cities of matching listings, used for the counters. */
-export function LocationPicker({ value, cities, onChange }: { value: string; cities: string[]; onChange: (value: string) => void }) {
+/** Chooses a city, raion or region. `cities` are the counters of the search; until they arrive the places go without numbers. */
+export function LocationPicker({ value, cities, onChange }: { value: string; cities?: Facets['city']; onChange: (value: string) => void }) {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'centres' | 'regions'>(() => value && !centres.includes(value) ? 'regions' : 'centres');
   const [openRegion, setOpenRegion] = useState(() => regionOf(value));
   const search = query.trim();
   const found = useMemo(() => searchPlaces(search), [search]);
-  const count = (place: string) => cities.filter(city => matchesPlace(city, place)).length;
+  const count = (place: string) => countPlace(cities, place);
   const exact = found.some(p => normalizePlace(p.title) === normalizePlace(search));
 
   return <View>
@@ -50,7 +51,7 @@ export function LocationPicker({ value, cities, onChange }: { value: string; cit
       {search.length >= 2 && !exact ? <Button title={'Шукати: ' + search} variant="secondary" icon="search" style={{ marginTop: 8 }} onPress={() => onChange(search)} /> : null}
     </View> : <>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-        <PlaceTile title="Уся Україна" icon="globe" count={cities.length} active={!value} onPress={() => onChange('')} />
+        <PlaceTile title="Уся Україна" icon="globe" count={count('')} active={!value} onPress={() => onChange('')} />
         {value && !centres.includes(value) ? <PlaceTile title={value} icon="map-pin" count={count(value)} active onPress={() => onChange(value)} /> : null}
       </View>
       <Row style={{ backgroundColor: C.raised, borderRadius: 14, padding: 4, marginBottom: 16 }}>

@@ -12,7 +12,14 @@ export type Profile = {
   specialties?: CategoryId[];
   experience_years?: number;
   availability?: 'available' | 'busy';
+  provider_type?: ProviderType;
+  team_size?: number;
+  /** Counted by the server from finished orders; a profile without reviews has no rating. */
+  rating?: number;
+  reviews?: number;
+  jobs?: number;
 };
+export type ProviderType = 'master' | 'team';
 export type Listing = {
   id: string;
   owner_id: string;
@@ -27,6 +34,8 @@ export type Listing = {
   team_name: string;
   status: ListingStatus;
   moderation_status?: 'pending' | 'approved' | 'rejected';
+  /** Why the listing was rejected; only its owner receives it. */
+  moderation_note?: string;
   created_at: string;
   work_items?: string[];
   urgency?: 'urgent' | 'week' | 'month';
@@ -73,6 +82,18 @@ export type Order = {
   updated_at: string;
   completed_at?: string;
 };
+/** Left by the customer after a completed order. */
+export type Review = {
+  id: string;
+  order_id: string;
+  author_id: string;
+  provider_id: string;
+  category: CategoryId;
+  rating: number;
+  text: string;
+  created_at: string;
+  updated_at: string;
+};
 export type AccountSettings = { phone: string; newsletter_opt_in: boolean };
 export type LocalData = {
   settings?: AccountSettings;
@@ -82,6 +103,7 @@ export type LocalData = {
   messages: Message[];
   offers: Offer[];
   orders: Order[];
+  reviews?: Review[];
   favorites: string[];
   blocked: string[];
   readAt: Record<string, string>;
@@ -99,4 +121,6 @@ export type Route =
   | { name: 'editProfile' }
   | { name: 'about' }
   | { name: 'settings' }
-  | { name: 'publicProfile'; id: string };
+  /** `request` — the own request this master is being chosen for. */
+  | { name: 'publicProfile'; id: string; request?: string }
+  | { name: 'search'; kind: ListingKind | 'master'; category?: CategoryId; city?: string };

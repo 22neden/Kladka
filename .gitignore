@@ -1,10 +1,13 @@
 **/node_modules/
+# Тут лежать шрифти та іконки готового сайту, а не залежності. Без них сайт на сервері лишається без іконок.
+!apps/backend/public/assets/node_modules/
 **/.env
 **/.env.local
 **/.env.*.local
 **/.expo/
 **/dist/
 **/dist-ios/
+**/dist-android/
 **/*.log
 **/core
 **/core.*

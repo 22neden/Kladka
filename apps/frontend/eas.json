@@ -3,8 +3,8 @@
   "build": {
     "development": { "developmentClient": true, "distribution": "internal" },
     "simulator": { "developmentClient": true, "distribution": "internal", "ios": { "simulator": true } },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
-    "production": { "autoIncrement": true }
+    "preview": { "distribution": "internal", "android": { "buildType": "apk" }, "env": { "EXPO_PUBLIC_API_URL": "https://kladka.onrender.com" } },
+    "production": { "autoIncrement": true, "env": { "EXPO_PUBLIC_API_URL": "https://kladka.onrender.com" } }
   },
   "submit": { "production": {} }
 }

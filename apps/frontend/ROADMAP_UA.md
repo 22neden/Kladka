@@ -1,1 +1,1 @@
-Актуальний roadmap MongoDB-версії знаходиться у ../ROADMAP_UA.md.
+План розвитку: [../../docs/ROADMAP_UA.md](../../docs/ROADMAP_UA.md).

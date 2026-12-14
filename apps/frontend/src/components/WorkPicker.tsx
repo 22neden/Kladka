@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, categories, categoryTitle, workItems } from '../theme';
 import type { CategoryId } from '../domain/types';
 import { plural } from '../domain/logic';
+import type { Criteria } from '../domain/search';
 import { searchWorks, totalWorks, type WorkSelection } from '../domain/works';
+import { useCounts } from '../state/search';
 import { Button, Field, Icon, Sheet, T, thinScrollbar, type IconName } from './UI';
 
 const worksLabel = (n: number) => `${n} ${plural(n, 'робота', 'роботи', 'робіт')}`;
@@ -62,10 +64,11 @@ export function WorkField({ value, emptyTitle, noWorks, onPress }: { value: Work
 
 /**
  * Two-step sheet: a kind of work, then the works inside it. Nothing changes outside until the bottom button is pressed.
- * With `allowAll` it is a filter (no ticked works means any work); without it, a listing form that needs a kind of work.
+ * With `searchFor` it is a filter: no ticked works means any work, and every row shows how many results it has.
+ * Without it, a listing form that needs a kind of work.
  */
-export function WorksModal({ open, onClose, value, onChange, allowAll = false, counts, submitLabel }: {
-  open: boolean; onClose: () => void; value: WorkSelection; onChange: (value: WorkSelection) => void; allowAll?: boolean; counts?: Map<string, number>; submitLabel: (value: WorkSelection) => string;
+export function WorksModal({ open, onClose, value, onChange, searchFor, submitLabel }: {
+  open: boolean; onClose: () => void; value: WorkSelection; onChange: (value: WorkSelection) => void; searchFor?: (value: WorkSelection) => Criteria; submitLabel: (value: WorkSelection, found?: number) => string;
 }) {
   const insets = useSafeAreaInsets();
   const [wasOpen, setWasOpen] = useState(false);
@@ -90,6 +93,9 @@ export function WorksModal({ open, onClose, value, onChange, allowAll = false, c
   const current = findCategory(category);
   const works = (current && picked[current.id]) || [];
   const selection: WorkSelection = { category, works };
+  const allowAll = Boolean(searchFor);
+  const counted = useCounts(open && searchFor ? searchFor(selection) : null, ['category', 'work']);
+  const counts = { ...counted?.facets.category, ...counted?.facets.work };
   // Роботи зі старих оголошень, яких немає в довіднику, теж показуємо, щоб їх можна було зняти.
   const items = current ? [...workItems[current.id], ...(value.category === current.id ? value.works.filter(w => !workItems[current.id].includes(w)) : [])] : [];
   const everything = allowAll ? !works.length : items.every(item => works.includes(item));
@@ -105,7 +111,7 @@ export function WorksModal({ open, onClose, value, onChange, allowAll = false, c
     const c = findCategory(id)!;
     const total = workItems[id].length;
     const active = id === category;
-    return <WorkRow key={id} title={c.title} icon={c.icon} hint={active && works.length ? `Обрано ${works.length} з ${Math.max(total, items.length)}` : worksLabel(total)} count={counts?.get(id)} checked={active} onPress={() => enter(id)} />;
+    return <WorkRow key={id} title={c.title} icon={c.icon} hint={active && works.length ? `Обрано ${works.length} з ${Math.max(total, items.length)}` : worksLabel(total)} count={counts[id]} checked={active} onPress={() => enter(id)} />;
   };
   const listStyle = { paddingTop: 4, paddingBottom: 20 };
 
@@ -120,11 +126,11 @@ export function WorksModal({ open, onClose, value, onChange, allowAll = false, c
       <ScrollView style={[{ flex: 1 }, thinScrollbar]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={listStyle}>
         {search ? <>
           {found.map(({ category: id, work }) => work
-            ? <WorkRow key={id + work} title={work} hint={categoryTitle(id)} icon={findCategory(id)!.icon} count={counts?.get(work)} checked={id === category && works.includes(work)} onPress={() => enter(id, work)} />
+            ? <WorkRow key={id + work} title={work} hint={categoryTitle(id)} icon={findCategory(id)!.icon} count={counts[work]} checked={id === category && works.includes(work)} onPress={() => enter(id, work)} />
             : categoryRow(id))}
           {!found.length ? <T style={{ color: C.muted, paddingHorizontal: 22, paddingTop: 12 }}>Таких робіт у переліку немає. Спробуйте інше слово, наприклад «плитка» або «розетка».</T> : null}
         </> : <>
-          {allowAll ? <WorkRow title="Усі види робіт" icon="compass" hint={`${categories.length} видів · ${worksLabel(totalWorks)}`} count={counts?.get('all')} checked={category === 'all'} onPress={() => setCategory('all')} /> : null}
+          {allowAll ? <WorkRow title="Усі види робіт" icon="compass" hint={`${categories.length} видів · ${worksLabel(totalWorks)}`} count={counts.all} checked={category === 'all'} onPress={() => setCategory('all')} /> : null}
           {recentIds.length ? <><SectionLabel>Переглянуті</SectionLabel>{recentIds.map(categoryRow)}</> : null}
           <SectionLabel>Види робіт</SectionLabel>
           {categories.map(c => categoryRow(c.id))}
@@ -133,12 +139,12 @@ export function WorksModal({ open, onClose, value, onChange, allowAll = false, c
     </View>
     {inside && current ? <ScrollView key={current.id} style={[{ flex: 1 }, thinScrollbar]} contentContainerStyle={listStyle}>
       <T style={{ color: C.muted, fontSize: 13, paddingHorizontal: 22, paddingBottom: 8 }}>{current.title}</T>
-      <WorkRow role="checkbox" title="Усі роботи розділу" count={counts?.get(current.id)} checked={everything} onPress={() => setWorks(allowAll || everything ? [] : items)} />
+      <WorkRow role="checkbox" title="Усі роботи розділу" count={counts[current.id]} checked={everything} onPress={() => setWorks(allowAll || everything ? [] : items)} />
       <View style={{ height: 1, backgroundColor: C.line, marginHorizontal: 22, marginVertical: 4 }} />
-      {items.map(item => <WorkRow key={item} role="checkbox" title={item} count={counts?.get(item)} checked={works.includes(item)} onPress={() => setWorks(works.includes(item) ? works.filter(w => w !== item) : [...works, item])} />)}
+      {items.map(item => <WorkRow key={item} role="checkbox" title={item} count={counts[item]} checked={works.includes(item)} onPress={() => setWorks(works.includes(item) ? works.filter(w => w !== item) : [...works, item])} />)}
     </ScrollView> : null}
     <View style={{ paddingHorizontal: 22, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 18), borderTopWidth: 1, borderColor: C.line }}>
-      <Button testID="works-submit" title={submitLabel(selection)} disabled={!allowAll && category === 'all'} onPress={() => { onChange(selection); onClose(); }} />
+      <Button testID="works-submit" title={submitLabel(selection, counted?.total)} disabled={!allowAll && category === 'all'} onPress={() => { onChange(selection); onClose(); }} />
     </View>
   </Sheet>;
 }

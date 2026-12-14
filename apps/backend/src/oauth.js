@@ -1,11 +1,14 @@
 const m=require('./models');
 const {fail,text,hash,token}=require('./security');
 function registerOAuth(app,c,{sessionPayload,terms,limit}) {
- function provider(name){
+ function configured(name){
   if(name==='google'&&c.googleId&&c.googleSecret)return {id:c.googleId,secret:c.googleSecret,authorize:'https://accounts.google.com/o/oauth2/v2/auth',token:'https://oauth2.googleapis.com/token',userinfo:'https://openidconnect.googleapis.com/v1/userinfo',scope:'openid email profile'};
   if(name==='facebook'&&c.facebookId&&c.facebookSecret&&/^v\d+\.\d+$/.test(c.facebookVersion))return {id:c.facebookId,secret:c.facebookSecret,authorize:`https://www.facebook.com/${c.facebookVersion}/dialog/oauth`,token:`https://graph.facebook.com/${c.facebookVersion}/oauth/access_token`,userinfo:`https://graph.facebook.com/${c.facebookVersion}/me?fields=id,name,email`,scope:'email,public_profile'};
-  fail(503,'Цей спосіб входу ще не налаштовано. Використайте email.');
+  return null;
  }
+ const provider=name=>configured(name)||fail(503,'Цей спосіб входу ще не налаштовано. Використайте email.');
+ // Застосунок показує лише ті кнопки входу, для яких тут є ключі.
+ app.get('/api/auth/providers',(_req,res)=>res.json({providers:['google','facebook'].filter(configured)}));
  app.post('/api/auth/oauth/start',async(req,res)=>{
   terms();const name=req.body.provider,p=provider(name),redirect=text(req.body.redirect,1,2048),challenge=text(req.body.challenge,64,64);
   if(!c.redirects.includes(redirect)||!/^[a-f0-9]{64}$/.test(challenge))fail(400,'Адреса повернення не дозволена.');

@@ -1,10 +1,11 @@
 import { api, setSession, type ApiSession } from './api';
 import { passwordRules, validEmail } from './authValidation';
-export const termsUrl = process.env.EXPO_PUBLIC_TERMS_URL || '';
+import { termsOnServer, termsUrl } from './links';
+export { termsUrl };
 const allowInsecureTerms = process.env.EXPO_PUBLIC_ALLOW_INSECURE_TERMS === 'true';
 export function requireTerms() {
   const local = /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.)/i.test(termsUrl);
-  if (!/^https:\/\//i.test(termsUrl) && !(local && allowInsecureTerms)) throw new Error('Умови використання ще не опубліковані. Реєстрація стане доступною після їх налаштування.');
+  if (!termsOnServer && !/^https:\/\//i.test(termsUrl) && !(local && allowInsecureTerms)) throw new Error('Умови використання ще не опубліковані. Реєстрація стане доступною після їх налаштування.');
 }
 export async function emailLogin(email: string, password: string) {
   if (!validEmail(email) || !password) throw new Error('Введіть email і пароль.');

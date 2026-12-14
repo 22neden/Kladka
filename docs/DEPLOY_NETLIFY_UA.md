@@ -2,6 +2,8 @@
 
 Netlify розміщує web-версію Expo. Express backend і MongoDB мають працювати окремо, наприклад на Render.
 
+Це необов’язковий крок: той самий сайт уже є на адресі сервера ([DEPLOY_RENDER_UA.md](DEPLOY_RENDER_UA.md)). Netlify зручний, коли сайт має відкриватися одразу, не чекаючи, доки прокинеться безкоштовний сервер.
+
 ## Налаштування Netlify
 
 1. Створіть **Add new site → Import an existing project**.
@@ -14,10 +16,10 @@ Netlify розміщує web-версію Expo. Express backend і MongoDB ма�
 
 ```text
 EXPO_PUBLIC_API_URL=https://YOUR-API.onrender.com
-EXPO_PUBLIC_TERMS_URL=https://YOUR-API.onrender.com/terms
-EXPO_PUBLIC_PRIVACY_URL=https://YOUR-PRIVACY-URL
 EXPO_PUBLIC_SUPPORT_EMAIL=your@email.example
 ```
+
+Умови й політику приватності сайт бере з сервера: `/terms` і `/privacy`. `EXPO_PUBLIC_TERMS_URL` та `EXPO_PUBLIC_PRIVACY_URL` додавайте, лише якщо документи опубліковано деінде.
 
 `EXPO_PUBLIC_API_URL` не може бути `localhost` або `192.168.*`, якщо сайт відкриватимуть інші користувачі.
 
