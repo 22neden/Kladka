@@ -1,5 +1,5 @@
 import React, { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { C, fonts, categoryTitle, shadow } from '../theme';
@@ -76,16 +76,22 @@ export function ListingCard({ listing, onPress, compact = false }: { listing: Li
     {favoriteError ? <T style={{ padding: 12, color: C.danger, fontSize: 12 }}>{favoriteError}</T> : null}
   </View>;
 }
-export function ChoiceModal({ title, open, onClose, children }: { title: string; open: boolean; onClose: () => void; children: ReactNode }) {
-  return <Modal visible={open} animationType="slide" transparent onRequestClose={onClose}>
+// Системна смуга прокрутки на Windows займає пів відступу аркуша, тому у вебі робимо її тонкою.
+export const thinScrollbar = Platform.OS === 'web' ? { scrollbarWidth: 'thin', scrollbarColor: `${C.line} transparent` } as ViewStyle : undefined;
+/** Bottom sheet frame. `fill` keeps it at full height, so it does not jump when its content changes (search, tabs). */
+export function Sheet({ title, open, onClose, onBack, fill = false, children }: { title: string; open: boolean; onClose: () => void; onBack?: () => void; fill?: boolean; children: ReactNode }) {
+  return <Modal visible={open} animationType="slide" transparent onRequestClose={onBack ?? onClose}>
     <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: C.backdrop }}>
-      <View style={{ backgroundColor: C.card, boxShadow: shadow.lift, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '90%', paddingBottom: 28, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+      <View style={{ backgroundColor: C.card, boxShadow: shadow.lift, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '90%', height: fill ? '90%' : undefined, overflow: 'hidden', width: '100%', maxWidth: 560, alignSelf: 'center' }}>
         <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: C.line, alignSelf: 'center', marginTop: 12 }} />
-        <Header title={title} right={<RoundButton icon="x" label="Закрити" onPress={onClose} />} />
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22, paddingTop: 8 }}>{children}</ScrollView>
+        <Header title={title} onBack={onBack} right={<RoundButton icon="x" label="Закрити" onPress={onClose} />} />
+        {children}
       </View>
     </View>
   </Modal>;
+}
+export function ChoiceModal({ children, ...sheet }: { title: string; open: boolean; onClose: () => void; fill?: boolean; children: ReactNode }) {
+  return <Sheet {...sheet}><ScrollView keyboardShouldPersistTaps="handled" style={thinScrollbar} contentContainerStyle={{ padding: 22, paddingTop: 8, paddingBottom: 44 }}>{children}</ScrollView></Sheet>;
 }
 export const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },

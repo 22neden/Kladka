@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { C, categories, workItems } from '../theme';
+import { C, categories } from '../theme';
 import { Button, Chip, ChoiceModal, Empty, Field, Icon, ListingCard, Notice, Page, RoundButton, Row, T } from '../components/UI';
 import { LocationPicker } from '../components/LocationPicker';
-import { EXPERIENCED_YEARS, emptyFilters, filterListings, type Extra, type Filters } from '../domain/logic';
+import { WorkField, WorksModal } from '../components/WorkPicker';
+import { EXPERIENCED_YEARS, emptyFilters, filterListings, plural, type Extra, type Filters } from '../domain/logic';
+import { countWorks, type WorkSelection } from '../domain/works';
 import type { ListingKind, Route } from '../domain/types';
 import { useStore } from '../state/AppStore';
 
@@ -13,7 +15,6 @@ const popularQueries = ['Ремонт квартири', 'Електрика', '
 
 const urgencyOptions = [['any', 'Будь-коли'], ['urgent', 'Терміново'], ['week', 'До тижня'], ['month', 'До місяця']] as const;
 
-const WORKS_PREVIEW = 6;
 function extraOptions(service: boolean): [Extra, string][] {
   return service
     ? [['photos', 'Є фото робіт'], ['priced', 'Вказана ціна'], ['fresh', 'Опубліковано за тиждень'], ['available', 'Майстер зараз вільний'], ['experienced', `Досвід від ${EXPERIENCED_YEARS} років`]]
@@ -27,14 +28,6 @@ const savedFilters: Partial<Record<ListingKind, Filters>> = {};
 let savedCity = '';
 
 const restoreFilters = (kind: ListingKind, city: string): Filters => ({ ...(savedFilters[kind] ?? emptyFilters), city });
-
-function plural(n: number, one: string, few: string, many: string) {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
-  return many;
-}
 
 const resultsLabel = (n: number) => `${n} ${plural(n, 'результат', 'результати', 'результатів')}`;
 
@@ -97,7 +90,8 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
   const [cityOpen, setCityOpen] = useState(false);
   const [draftCityOpen, setDraftCityOpen] = useState(false);
   const [showTop, setShowTop] = useState(false);
-  const [allWorks, setAllWorks] = useState(false);
+  const [worksOpen, setWorksOpen] = useState(false);
+  const [draftWorksOpen, setDraftWorksOpen] = useState(false);
   const listRef = useRef<FlatList>(null);
 
   // Екран реагує, якщо навігація передала інший kind.
@@ -126,12 +120,8 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
   // Скільки знайдеться з чернеткою фільтрів, ще до натискання кнопки.
   const draftCount = useMemo(() => filterOpen ? filterListings(store.listings, activeKind, normalizePrices(draft), store.blocked, store.profiles).length : 0, [filterOpen, store.listings, store.blocked, store.profiles, activeKind, draft]);
 
-  // Скільки оголошень містить кожну роботу з переліку (з рештою чернетки фільтрів).
-  const workCounts = useMemo(() => {
-    if (!filterOpen || draft.category === 'all') return new Map<string, number>();
-    const base = filterListings(store.listings, activeKind, { ...normalizePrices(draft), workItems: [] }, store.blocked, store.profiles);
-    return new Map((workItems[draft.category] || []).map(item => [item, base.filter(l => l.work_items?.includes(item)).length]));
-  }, [filterOpen, store.listings, store.blocked, store.profiles, activeKind, draft]);
+  // Скільки оголошень у кожному виді робіт і з кожною роботою (решта фільтрів уже врахована).
+  const workCounts = useMemo(() => worksOpen || filterOpen ? countWorks(filterListings(store.listings, activeKind, { ...normalizePrices(filterOpen ? draft : applied), category: 'all', workItems: [] }, store.blocked, store.profiles)) : undefined, [worksOpen, filterOpen, store.listings, store.blocked, store.profiles, activeKind, draft, applied]);
 
   // Міста оголошень для лічильників біля районів та областей (решта фільтрів уже врахована).
   const placeCities = useMemo(() => cityOpen || filterOpen ? filterListings(store.listings, activeKind, { ...normalizePrices(filterOpen ? draft : applied), city: '' }, store.blocked, store.profiles).map(l => l.city) : [], [cityOpen, filterOpen, store.listings, store.blocked, store.profiles, activeKind, draft, applied]);
@@ -143,8 +133,6 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
   const hasPrice = Boolean(filters.minPrice || filters.maxPrice);
   const filtered = Boolean(filters.city || hasPrice || filters.urgency !== 'any' || filters.category !== 'all' || filters.query || filters.workItems.length || filters.extras.length);
   const modalFilterCount = [hasPrice, filters.urgency !== 'any', filters.sort !== 'newest', filters.workItems.length > 0, filters.extras.length > 0].filter(Boolean).length;
-  const draftWorks = draft.category === 'all' ? [] : workItems[draft.category] || [];
-  const shownWorks = allWorks ? draftWorks : draftWorks.slice(0, WORKS_PREVIEW);
   const category = categories.find(c => c.id === filters.category);
   const draftSwapped = normalizePrices(draft) !== draft;
 
@@ -152,6 +140,7 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
   // Перелік робіт залежить від виду робіт, тож зміна категорії скидає відмічені роботи.
   const setCategory = (category: Filters['category']) => patch({ category, workItems: [] });
   const patchDraft = (changes: Partial<Filters>) => setDraft(f => ({ ...f, ...changes }));
+  const worksSubmit = (base: Filters) => ({ category, works }: WorkSelection) => `Показати ${resultsLabel(filterListings(store.listings, activeKind, { ...normalizePrices(base), category, workItems: works }, store.blocked, store.profiles).length)}`;
   const reset = () => setFilters({ ...emptyFilters });
   const create = () => navigate({ name: 'edit', kind: activeKind });
   const scrollToTop = () => listRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -164,7 +153,6 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
 
   function openFilter() {
     setDraft({ ...filters });
-    setAllWorks(false);
     setDraftCityOpen(false);
     setFilterOpen(true);
   }
@@ -218,6 +206,7 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
           </View>
         </Row>
       </View>
+      <View style={{ marginBottom: 18 }}><WorkField value={{ category: filters.category, works: filters.workItems }} emptyTitle="Усі види робіт" noWorks="Усі роботи розділу" onPress={() => setWorksOpen(true)} /></View>
     </View>
 
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: SIDE, gap: 15, paddingBottom: 23 }}>
@@ -281,21 +270,18 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
       </Pressable>
     </View>
 
-    <ChoiceModal title="Де шукаємо?" open={cityOpen} onClose={closeCity}>
+    <ChoiceModal title="Де шукаємо?" open={cityOpen} onClose={closeCity} fill>
       <LocationPicker value={filters.city} cities={placeCities} onChange={chooseCity} />
     </ChoiceModal>
 
+    <WorksModal open={worksOpen} onClose={() => setWorksOpen(false)} allowAll value={{ category: filters.category, works: filters.workItems }} onChange={({ category, works }) => patch({ category, workItems: works })} counts={workCounts} submitLabel={worksSubmit(applied)} />
+
     <ChoiceModal title="Уточнимо пошук" open={filterOpen} onClose={() => setFilterOpen(false)}>
-      <SheetTitle title="Перелік робіт" action={draft.workItems.length ? <Pressable accessibilityRole="button" accessibilityLabel="Скинути перелік робіт" hitSlop={8} onPress={() => patchDraft({ workItems: [] })}><T style={{ color: C.accent, fontSize: 12 }}>Обрано {draft.workItems.length} · скинути</T></Pressable> : undefined} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingBottom: 6 }}>
-        <Chip title="Усі види" active={draft.category === 'all'} onPress={() => { patchDraft({ category: 'all', workItems: [] }); setAllWorks(false); }} />
-        {categories.map(cat => <Chip key={cat.id} title={cat.short} icon={cat.icon} active={draft.category === cat.id} onPress={() => { patchDraft({ category: cat.id, workItems: [] }); setAllWorks(false); }} />)}
-      </ScrollView>
-      {draftWorks.length ? <View style={{ marginTop: 4 }}>
-        {shownWorks.map(item => <CheckRow key={item} label={item} checked={draft.workItems.includes(item)} count={workCounts.get(item)} onPress={() => patchDraft({ workItems: toggle(draft.workItems, item) })} />)}
-        {draftWorks.length > WORKS_PREVIEW ? <Pressable accessibilityRole="button" onPress={() => setAllWorks(v => !v)} style={{ paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name={allWorks ? 'chevron-up' : 'chevron-down'} size={15} color={C.accent} /><T weight="medium" style={{ color: C.accent, fontSize: 12 }}>{allWorks ? 'Згорнути' : `Показати всі роботи (${draftWorks.length})`}</T></Pressable> : null}
-        {draft.workItems.length > 1 ? <T style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>Показуємо оголошення, де є хоча б одна з обраних робіт.</T> : null}
-      </View> : <T style={{ fontSize: 12, color: C.muted, marginTop: 6 }}>Оберіть вид робіт, щоб відмітити конкретні роботи.</T>}
+      <SheetTitle title="Перелік робіт" action={draft.category !== 'all' ? <Pressable accessibilityRole="button" accessibilityLabel="Скинути перелік робіт" hitSlop={8} onPress={() => patchDraft({ category: 'all', workItems: [] })}><T style={{ color: C.accent, fontSize: 12 }}>Скинути</T></Pressable> : undefined} />
+      <WorkField value={{ category: draft.category, works: draft.workItems }} emptyTitle="Усі види робіт" noWorks="Усі роботи розділу" onPress={() => setDraftWorksOpen(true)} />
+      {draft.workItems.length > 1 ? <T style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>Показуємо оголошення, де є хоча б одна з обраних робіт.</T> : null}
+      {/* Всередині аркуша фільтрів: iOS не показує два сусідні Modal одночасно. */}
+      <WorksModal open={draftWorksOpen} onClose={() => setDraftWorksOpen(false)} allowAll value={{ category: draft.category, works: draft.workItems }} onChange={({ category, works }) => patchDraft({ category, workItems: works })} counts={workCounts} submitLabel={({ works }) => works.length ? `Готово (${works.length})` : 'Готово'} />
 
       <View style={{ height: 1, backgroundColor: C.line, marginVertical: 20 }} />
       <SheetTitle title={service ? 'Ціна' : 'Бюджет'} />

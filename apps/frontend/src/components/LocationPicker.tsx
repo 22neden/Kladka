@@ -18,6 +18,16 @@ function PlaceRow({ title, hint, icon, count, active, onPress, indent = false }:
   </Pressable>;
 }
 
+/** Bordered option; `half` puts two of them in a row. */
+function PlaceTile({ title, icon, count, active, onPress, half = false }: { title: string; icon?: IconName; count: number; active: boolean; onPress: () => void; half?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ selected: active }} aria-selected={active} onPress={onPress} style={({ pressed }) => ({ flexBasis: half ? '47%' : '100%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: active ? C.accentLine : C.line, backgroundColor: active ? C.accentSoft : pressed ? C.raised : C.card })}>
+    {icon ? <Icon name={icon} size={16} color={active ? C.accent : C.muted} /> : null}
+    <T weight={active ? 'bold' : 'medium'} style={{ flex: 1, fontSize: 13, lineHeight: 18, color: active ? C.accent : C.text }}>{title}</T>
+    {count ? <T style={{ fontSize: 11, color: active ? C.accent : C.muted }}>{count}</T> : null}
+    {active ? <Icon name="check" size={16} color={C.accent} /> : null}
+  </Pressable>;
+}
+
 /** Chooses a city, raion or region. `cities` are the cities of matching listings, used for the counters. */
 export function LocationPicker({ value, cities, onChange }: { value: string; cities: string[]; onChange: (value: string) => void }) {
   const [query, setQuery] = useState('');
@@ -29,23 +39,27 @@ export function LocationPicker({ value, cities, onChange }: { value: string; cit
   const exact = found.some(p => normalizePlace(p.title) === normalizePlace(search));
 
   return <View>
-    <Field label="Місто, район або область" accessibilityLabel="Пошук місця" value={query} onChangeText={setQuery} placeholder="Наприклад, Рівне або Дубенський район" maxLength={80} autoCorrect={false} />
+    <View>
+      <Field accessibilityLabel="Пошук місця" value={query} onChangeText={setQuery} placeholder="Місто, район або область" maxLength={80} autoCorrect={false} style={{ paddingLeft: 42, paddingRight: 42 }} />
+      <View style={{ position: 'absolute', left: 15, top: 18 }} pointerEvents="none"><Icon name="search" color={C.muted} size={17} /></View>
+      {query ? <Pressable accessibilityRole="button" accessibilityLabel="Очистити пошук місця" hitSlop={14} onPress={() => setQuery('')} style={{ position: 'absolute', right: 15, top: 18 }}><Icon name="x" color={C.muted} size={17} /></Pressable> : null}
+    </View>
     {search ? <View style={{ marginBottom: 12 }}>
       {found.map(p => <PlaceRow key={p.kind + p.value} title={p.title} hint={p.hint} icon={kindIcon[p.kind]} count={count(p.value)} active={p.value === value} onPress={() => onChange(p.value)} />)}
       {!found.length ? <T style={{ color: C.muted, fontSize: 12, marginBottom: 12 }}>Такого міста, району чи області немає в довіднику. Село або селище можна шукати за точною назвою.</T> : null}
       {search.length >= 2 && !exact ? <Button title={'Шукати: ' + search} variant="secondary" icon="search" style={{ marginTop: 8 }} onPress={() => onChange(search)} /> : null}
     </View> : <>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-        <Chip title="Уся Україна" icon="globe" active={!value} onPress={() => onChange('')} />
-        {value && !centres.includes(value) ? <Chip title={value} icon="map-pin" active /> : null}
+        <PlaceTile title="Уся Україна" icon="globe" count={cities.length} active={!value} onPress={() => onChange('')} />
+        {value && !centres.includes(value) ? <PlaceTile title={value} icon="map-pin" count={count(value)} active onPress={() => onChange(value)} /> : null}
       </View>
       <Row style={{ backgroundColor: C.raised, borderRadius: 14, padding: 4, marginBottom: 16 }}>
         {([['centres', 'Обласні центри'], ['regions', 'Області та райони']] as const).map(([id, title]) => <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} aria-selected={tab === id} onPress={() => setTab(id)} style={{ flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: tab === id ? C.card : 'transparent' }}>
           <T weight={tab === id ? 'bold' : 'medium'} style={{ fontSize: 12, color: tab === id ? C.text : C.muted }}>{title}</T>
         </Pressable>)}
       </Row>
-      {tab === 'centres' ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginBottom: 18 }}>
-        {centres.map(city => { const n = count(city); return <Chip key={city} title={n ? `${city} · ${n}` : city} active={city === value} onPress={() => onChange(city)} />; })}
+      {tab === 'centres' ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {centres.map(city => <PlaceTile key={city} half title={city} count={count(city)} active={city === value} onPress={() => onChange(city)} />)}
       </View> : <View style={{ marginBottom: 12 }}>
         {placeTree.map(region => {
           const open = openRegion === region.name;
