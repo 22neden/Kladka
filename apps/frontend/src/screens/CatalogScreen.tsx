@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { C, categories } from '../theme';
 import { Button, Chip, ChoiceModal, Empty, Field, Icon, ListingCard, Notice, Page, RoundButton, Row, T } from '../components/UI';
+import { HeroVideo } from '../components/HeroVideo';
 import { LocationPicker } from '../components/LocationPicker';
 import { WorkField, WorksModal } from '../components/WorkPicker';
 import { EXPERIENCED_YEARS, emptyFilters, filterListings, plural, type Extra, type Filters } from '../domain/logic';
@@ -170,7 +171,8 @@ export function CatalogScreen({ kind, navigate }: { kind: ListingKind; navigate:
 
   // Саме елемент, а не компонент: інакше поле пошуку губить фокус під час набору.
   const header = <View>
-    <Row style={{ paddingHorizontal: SIDE, paddingTop: 16, paddingBottom: 28, justifyContent: 'space-between' }}>
+    <View style={{ paddingTop: 22, marginBottom: 6 }}><HeroVideo /></View>
+    <Row style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: SIDE, paddingTop: 16, justifyContent: 'space-between' }}>
       <Row style={{ gap: 9 }}>
         <View style={{ width: 33, height: 33, backgroundColor: C.lime, borderRadius: 10, justifyContent: 'center', alignItems: 'center' }}><Icon name="layers" color={C.dark} size={18} /></View>
         <T weight="display" style={{ fontSize: 10, lineHeight: 14, letterSpacing: 0.4 }}>KLADKA.UA</T>
