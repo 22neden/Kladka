@@ -13,5 +13,9 @@
 **/core.*
 **/dist-api/
 
+# Резервні копії бази містять особисті дані
+**/*.ejson.gz
+**/*.ejson.gz.partial
+
 # Local Netlify folder
 .netlify

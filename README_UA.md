@@ -95,6 +95,7 @@ npm.cmd run verify
 - [docs/ADMIN_UA.md](docs/ADMIN_UA.md): адмінпанель.
 - [docs/MOBILE_UA.md](docs/MOBILE_UA.md): Android та iOS.
 - [docs/MONGODB_UA.md](docs/MONGODB_UA.md): база, входи, пошук, маршрути API.
+- [docs/BACKUP_UA.md](docs/BACKUP_UA.md): резервні копії бази та відновлення.
 - [docs/ACCEPTANCE_UA.md](docs/ACCEPTANCE_UA.md): що перевірити після розміщення.
 - [docs/TEST_REPORT.md](docs/TEST_REPORT.md): що вже перевірено, а що ні.
 - [docs/ROADMAP_UA.md](docs/ROADMAP_UA.md): що далі. [docs/CHANGELOG_UA.md](docs/CHANGELOG_UA.md): що змінилося.

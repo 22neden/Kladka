@@ -14,11 +14,16 @@ const letters={
  admin:code=>['Вхід в адмінпанель Kladka.UA',otp(code)+' Якщо це були не ви, змініть пароль.'],
  pending:(count,c)=>['Kladka.UA: оголошення чекають на перевірку',`Чекають на перевірку: ${count}. Адмінпанель: ${c.publicUrl}/admin`],
 };
+// У лог ідуть лише статус і службова назва помилки. Поле message від Resend може містити email, тому його не виводимо.
+const safeName=value=>typeof value==='string'&&/^[A-Za-z0-9_]{1,64}$/.test(value)?value:'unknown';
+function mailFailed(reason) { console.error(`Resend: лист не надіслано, ${reason}`);const e=new Error('Не вдалося надіслати лист. Спробуйте пізніше.');e.status=503;return e; }
 function mailer(c) { return async (to,code,kind) => {
  if(c.mailMode==='console'&&!c.production) { console.log(`[LOCAL MAIL] ${to} ${kind}: ${code}`);return; }
  if(!c.mailKey||!c.mailFrom) { const e=new Error('Сервіс листів ще не налаштовано.');e.status=503;throw e; }
  const [subject,body]=letters[kind](code,c);
- const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${c.mailKey}`,'Content-Type':'application/json'},body:JSON.stringify({from:c.mailFrom,to:[to],subject,text:body}),signal:AbortSignal.timeout(15000)});
- if(!response.ok) { const e=new Error('Не вдалося надіслати лист. Спробуйте пізніше.');e.status=503;throw e; }
+ let response;
+ try { response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${c.mailKey}`,'Content-Type':'application/json'},body:JSON.stringify({from:c.mailFrom,to:[to],subject,text:body}),signal:AbortSignal.timeout(15000)}); }
+ catch(e) { throw mailFailed(e?.name==='TimeoutError'?'таймаут 15 с':`збій мережі, ${safeName(e?.cause?.code)}`); }
+ if(!response.ok) { const body=await response.json().catch(()=>null);throw mailFailed(`HTTP ${response.status}, ${safeName(body?.name)}`); }
  }; }
 module.exports={config,mailer};

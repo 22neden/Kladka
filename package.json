@@ -10,6 +10,8 @@
     "backend": "npm start --prefix apps/backend",
     "frontend": "npm start --prefix apps/frontend",
     "web": "npm run web --prefix apps/frontend",
+    "backup": "node apps/backend/scripts/backup.js",
+    "restore": "node apps/backend/scripts/restore.js",
     "tunnel": "npm run tunnel --prefix apps/frontend",
     "build:domain": "npm run build:domain --prefix apps/frontend",
     "build:web": "npm run build:domain && node scripts/build-web.js",
