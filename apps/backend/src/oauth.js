@@ -31,8 +31,15 @@ function registerOAuth(app,c,{sessionPayload,terms,limit}) {
    const providerId=text(flow.provider==='google'?identity.sub:identity.id,1,200),email=identity.email.toLowerCase();
    let u=await m.User.findOne({provider:flow.provider,providerId,deleting:false});
    if(!u){
-    if(await m.User.exists({email}))fail(409,'Цей email уже має акаунт. Увійдіть початковим способом або відновіть пароль.');
-    u=await m.User.create({email,verified:true,provider:flow.provider,providerId,profile:{name:typeof identity.name==='string'?identity.name.slice(0,80):'Користувач'}});
+    const profile={name:typeof identity.name==='string'?identity.name.slice(0,80):'Користувач'};
+    // Незавершена реєстрація без коду з листа не доводить володіння адресою, а Google доводить. Акаунт переходить власнику адреси,
+    // а пароль і дані, які міг ввести хтось інший, скидаються. Facebook не повідомляє, чи підтверджено email, тому лише Google.
+    if(flow.provider==='google')u=await m.User.findOneAndUpdate({email,verified:false,deleting:false},{$set:{verified:true,provider:'google',providerId,passwordHash:'',phone:'',newsletter_opt_in:false,profile}},{returnDocument:'after'});
+    if(u){await m.Challenge.deleteMany({user_id:u._id});await m.Consent.deleteMany({user_id:u._id});}
+    else {
+     if(await m.User.exists({email}))fail(409,'Цей email уже має акаунт. Увійдіть початковим способом або відновіть пароль.');
+     u=await m.User.create({email,verified:true,provider:flow.provider,providerId,profile});
+    }
     await m.Consent.create({user_id:u._id,type:'terms',value:true,version:c.termsVersion});
    }
    const grant=token();await m.OAuth.create({hash:hash(grant),kind:'grant',user_id:u._id,challenge:flow.challenge,expires:new Date(Date.now()+120000)});

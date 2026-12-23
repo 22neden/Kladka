@@ -140,6 +140,35 @@ test(process.env.KLADKA_REAL_MONGO ? 'real MongoDB replica-set API integration' 
   await call('post','/api/auth/oauth/exchange',null,{code:grant,verifier}).expect(200);
   await call('post','/api/auth/oauth/exchange',null,{code:grant,verifier}).expect(400);
  });
+ await t.test('Google opens an unfinished signup to the owner of the address and never a confirmed account',async()=>{
+  const google=createApp({...cfg,googleId:'id',googleSecret:'secret',facebookId:'id',facebookSecret:'secret',facebookVersion:'v1.0'},async()=>{});
+  /** Проходить увесь вхід із підміненими відповідями провайдера. */
+  const enter=async(provider,identity)=>{
+   const verifier='w'.repeat(64),start=await request(google).post('/api/auth/oauth/start').send({provider,redirect:cfg.redirects[0],challenge:hash(verifier)}).expect(200);
+   const url=new URL(start.body.url);assert.equal(url.searchParams.get('redirect_uri'),`https://api.example.test/api/auth/oauth/${provider}/callback`);
+   const fetchMock=t.mock.method(globalThis,'fetch',async target=>Response.json(/token/.test(String(target))?{access_token:'x'}:identity));
+   let back;try{back=new URL((await request(google).get(`/api/auth/oauth/${provider}/callback`).query({state:url.searchParams.get('state'),code:'ok'}).expect(302)).headers.location);}finally{fetchMock.mock.restore();}
+   const code=back.searchParams.get('code');
+   return code?{session:(await request(google).post('/api/auth/oauth/exchange').send({code,verifier}).expect(200)).body}:{error:back.searchParams.get('error_description')};
+  };
+  await call('post','/api/auth/register',null,{email:'stuck@test.com',password:pass,name:'Чужа назва',news:true}).expect(202);
+  const waiting=await m.User.findOne({email:'stuck@test.com'}),letter=mail.findLast(x=>x.email==='stuck@test.com').code;
+  assert.match((await enter('facebook',{id:'f1',email:'stuck@test.com',name:'F'})).error,/уже має акаунт/);
+  assert.match((await enter('google',{sub:'g1',email:'stuck@test.com',email_verified:false})).error,/Підтвердьте email/);
+  assert.equal((await m.User.findById(waiting._id)).verified,false);
+  const {session}=await enter('google',{sub:'g1',email:'Stuck@test.com',email_verified:true,name:'Власник'});
+  assert.equal(session.user.id,waiting._id);
+  const owner=await m.User.findById(waiting._id);
+  assert.deepEqual([owner.verified,owner.passwordHash,owner.profile.name,owner.newsletter_opt_in],[true,'','Власник',false]);
+  assert.equal(await m.Consent.countDocuments({user_id:owner._id}),1);
+  // Той, хто зареєстрував чужу адресу раніше, не входить ні старим паролем, ні старим кодом.
+  await call('post','/api/auth/login',null,{email:'stuck@test.com',password:pass}).expect(401);
+  await call('post','/api/auth/confirm',null,{email:'stuck@test.com',code:letter,password:pass}).expect(400);
+  assert.equal((await enter('google',{sub:'g1',email:'stuck@test.com',email_verified:true})).session.user.id,waiting._id);
+  const before=(await m.User.findOne({email:'b@test.com'})).passwordHash;assert.ok(before);
+  assert.match((await enter('google',{sub:'g2',email:'b@test.com',email_verified:true})).error,/уже має акаунт/);
+  assert.equal((await m.User.findOne({email:'b@test.com'})).passwordHash,before);
+ });
  await t.test('account deletion cascades through chats, photos and sessions',async()=>{
   await call('delete','/api/account',a.token).expect(200);
   assert.equal(await m.User.countDocuments({_id:a.user.id}),0);assert.equal(await m.Listing.countDocuments({owner_id:a.user.id}),0);assert.equal(await m.Message.countDocuments({conversation_id:conv.id}),0);assert.equal(await m.Media.countDocuments({owner_id:a.user.id}),0);
