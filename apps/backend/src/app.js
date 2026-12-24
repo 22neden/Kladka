@@ -25,7 +25,7 @@ function createApp(c,sendMail) {
  app.use(express.json({limit:'7mb'}));
  app.use('/api',(req,_res,next)=>{if(req.body===undefined)req.body={};if(!req.body||typeof req.body!=='object'||Array.isArray(req.body))fail(400,'Очікується JSON-об’єкт.');next();});
  app.get('/',(_req,res)=>fs.existsSync(webIndex)?res.sendFile(webIndex):res.json({message:'Бекенд Kladka працює!',version}));
- app.get('/privacy',(_req,res)=>res.type('html').send(privacyPage(c.support)));
+ app.get('/privacy',(_req,res)=>res.type('html').send(privacyPage(c.support,c.mailMode)));
  app.get('/terms',(_req,res)=>res.type('html').send('<!doctype html><html lang="uk"><meta charset="utf-8"><title>Умови використання Kladka.UA</title><body><main><h1>Умови використання Kladka.UA</h1><p>Використовуючи Kladka.UA, ви погоджуєтеся на створення облікового запису та обробку даних, необхідних для роботи сервісу.</p><p>Користувач відповідає за достовірність оголошень, повідомлень і завантажених матеріалів та не має розміщувати незаконний або шкідливий контент.</p><p>Ми можемо видаляти матеріали, що порушують ці умови, і обмежувати доступ до сервісу у разі зловживань.</p><p>Версія умов: 2026-11-15.</p></main></body></html>'));
  app.get('/health',(_req,res)=>res.status(mongoose.connection.readyState===1?200:503).json({ok:mongoose.connection.readyState===1}));
  async function limit(key,max,ms) {

@@ -165,6 +165,12 @@ test(process.env.KLADKA_REAL_MONGO ? 'real MongoDB replica-set API integration' 
   await call('post','/api/auth/login',null,{email:'stuck@test.com',password:pass}).expect(401);
   await call('post','/api/auth/confirm',null,{email:'stuck@test.com',code:letter,password:pass}).expect(400);
   assert.equal((await enter('google',{sub:'g1',email:'stuck@test.com',email_verified:true})).session.user.id,waiting._id);
+  // Акаунт Google без пароля отримує перший пароль через «Забули пароль?», а вхід через Google працює й далі.
+  await call('post','/api/auth/recovery',null,{email:'stuck@test.com'}).expect(200);
+  const recovery=mail.findLast(x=>x.email==='stuck@test.com'&&x.kind==='recovery').code;
+  await call('post','/api/auth/reset',null,{email:'stuck@test.com',code:recovery,password:'FirstPass123'}).expect(200);
+  assert.equal((await call('post','/api/auth/login',null,{email:'stuck@test.com',password:'FirstPass123'}).expect(200)).body.user.id,waiting._id);
+  assert.equal((await enter('google',{sub:'g1',email:'stuck@test.com',email_verified:true})).session.user.id,waiting._id);
   const before=(await m.User.findOne({email:'b@test.com'})).passwordHash;assert.ok(before);
   assert.match((await enter('google',{sub:'g2',email:'b@test.com',email_verified:true})).error,/уже має акаунт/);
   assert.equal((await m.User.findOne({email:'b@test.com'})).passwordHash,before);
