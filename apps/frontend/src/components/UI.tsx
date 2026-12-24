@@ -28,7 +28,7 @@ export function RoundButton({ icon, onPress, label, active = false }: { icon: Ic
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={8} style={({ pressed }) => [s.round, { backgroundColor: active ? C.lime : C.raised, opacity: pressed ? 0.7 : 1 }]}><Icon name={icon} color={active ? C.dark : C.text} size={19} /></Pressable>;
 }
 export function Field({ label, style, ...props }: TextInputProps & { label?: string }) {
-  return <View style={{ gap: 8, marginBottom: 18 }}>{label ? <T weight="bold" style={{ color: C.muted, fontSize: 12 }}>{label}</T> : null}<TextInput placeholderTextColor={C.placeholder} selectionColor={C.accent} {...props} style={[s.input, props.multiline && { height: 140, paddingTop: 15, textAlignVertical: 'top' }, style]} /></View>;
+  return <View style={{ gap: 8, marginBottom: 18 }}>{label ? <T weight="bold" style={{ color: C.muted, fontSize: 12 }}>{label}</T> : null}<TextInput accessibilityLabel={label} placeholderTextColor={C.placeholder} selectionColor={C.accent} {...props} style={[s.input, props.multiline && { height: 140, paddingTop: 15, textAlignVertical: 'top' }, style]} /></View>;
 }
 /** `removable` marks a chosen filter that a press takes away; `soft` is the pale choice used beside green buttons. */
 export function Chip({ title, active, onPress, icon, removable = false, soft = false }: { title: string; active?: boolean; onPress?: () => void; icon?: IconName; removable?: boolean; soft?: boolean }) {
@@ -206,7 +206,8 @@ export const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   button: { minHeight: 54, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 18 },
   round: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  input: { minHeight: 54, backgroundColor: C.card, borderRadius: 14, paddingHorizontal: 16, color: C.text, fontFamily: fonts.regular, fontSize: 14, borderWidth: 1, borderColor: C.line },
+  // Менший за 16 текст змушує Safari на iPhone наближати сторінку, коли торкаються поля.
+  input: { minHeight: 54, backgroundColor: C.card, borderRadius: 14, paddingHorizontal: 16, color: C.text, fontFamily: fonts.regular, fontSize: 16, borderWidth: 1, borderColor: C.line },
   chip: { maxWidth: 320, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 30, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 6 },
   pill: { alignSelf: 'flex-start', backgroundColor: '#FFFFFFEB', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, maxWidth: 220 },
   empty: { padding: 30, paddingVertical: 50, alignItems: 'center', gap: 16 },

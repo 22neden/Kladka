@@ -11,7 +11,6 @@ import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { C, shadow } from '../theme';
 import { Dots, Glow } from '../components/Decor';
-import { hasLanding } from '../components/Landing';
 import { SideNav } from '../components/Nav';
 import { useWide } from '../lib/layout';
 import { AppProvider, useStore } from '../state/AppStore';
@@ -66,17 +65,17 @@ function Routes() {
     </View>
   </View>;
 }
-// The landing and the wide layout of a computer use the whole window. In a middle-sized window the app
+// The sign-in page and the wide layout of a computer use the whole window. In a middle-sized window the app
 // is a phone-width column, framed as a floating card over a dotted, softly lit background.
 function Shell() {
   const store = useStore();
   const { width, height } = useWindowDimensions();
-  const landing = hasLanding && !store.entered;
+  const guest = Platform.OS === 'web' && !store.entered;
   const wide = useWide();
-  const framed = Platform.OS === 'web' && !landing && !wide && width >= 760;
+  const framed = Platform.OS === 'web' && !guest && !wide && width >= 760;
   return <View style={{ flex: 1, backgroundColor: framed ? C.shell : C.bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
     {framed ? <><Dots /><Glow size={Math.min(900, width)} top={height / 2 - 450} left={width / 2 - 450} opacity={0.7} /></> : null}
-    <View style={[{ flex: 1, width: '100%', maxWidth: landing || wide ? undefined : 520, backgroundColor: C.bg }, framed && { maxHeight: Math.min(height - 48, 940), borderRadius: 32, overflow: 'hidden', boxShadow: shadow.lift, borderWidth: 1, borderColor: C.line }]}><Routes /></View>
+    <View style={[{ flex: 1, width: '100%', maxWidth: guest || wide ? undefined : 520, backgroundColor: C.bg }, framed && { maxHeight: Math.min(height - 48, 940), borderRadius: 32, overflow: 'hidden', boxShadow: shadow.lift, borderWidth: 1, borderColor: C.line }]}><Routes /></View>
   </View>;
 }
 export default function RootLayout() {

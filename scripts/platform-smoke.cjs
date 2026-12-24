@@ -46,7 +46,7 @@ async function main() {
     let listing;
 
     await step('Гість реєструється кодом із листа', async () => {
-      await customer.goto(BASE); await customer.press('Почати зараз');
+      await customer.goto(BASE); await customer.press('Зареєструватися');
       await customer.getByLabel('Ім’я').fill('Оксана Перевірка'); await customer.getByLabel('Email', { exact: true }).fill(MAIL);
       assert.equal(await customer.getByTestId('newsletter-checkbox').getAttribute('aria-checked'), 'false', 'новини без згоди вимкнені');
       await customer.getByLabel('Пароль', { exact: true }).fill(PASSWORD); await customer.getByLabel('Повторіть пароль').fill('Інший1');
@@ -93,7 +93,7 @@ async function main() {
       await item.getByText('Схвалити').click(); await item.waitFor({ state: 'detached' });
     });
     await step('Майстер знаходить заявку та надсилає ціну', async () => {
-      await master.goto(BASE); await master.press('Вхід');
+      await master.goto(BASE);
       await master.getByTestId('auth-email').fill('master@example.com'); await master.getByTestId('auth-password').fill(PASSWORD); await master.getByTestId('auth-submit').click();
       await master.getByRole('button', { name: /^Знайти\s+роботу/ }).click();
       // «Заявки» є і внизу екрана (власні), і в каталозі. Потрібні ті, що в каталозі.

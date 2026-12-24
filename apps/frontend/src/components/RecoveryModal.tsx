@@ -5,8 +5,8 @@ import { C } from '../theme';
 import { authError } from '../lib/emailAuth';
 import { validEmail, passwordRules } from '../lib/authValidation';
 import { sendRecovery, finishRecovery } from '../lib/recovery';
-export function RecoveryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [email, setEmail] = useState('');
+export function RecoveryModal({ open, onClose, initialEmail = '' }: { open: boolean; onClose: () => void; initialEmail?: string }) {
+  const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');

@@ -106,7 +106,7 @@ export function HomeScreen({ navigate }: { navigate: Navigate }) {
 
       <View style={[panel, { flexDirection: 'row', alignItems: 'center', paddingLeft: 15, paddingRight: 6, minHeight: 54, marginBottom: 16 }]}>
         <Icon name="search" size={20} color={C.muted} />
-        <TextInput accessibilityLabel="Що шукаєте?" placeholder="Що шукаєте?" placeholderTextColor={C.placeholder} selectionColor={C.accent} value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" maxLength={100} style={{ flex: 1, minWidth: 0, minHeight: 50, paddingHorizontal: 11, fontFamily: fonts.regular, fontSize: 15, color: C.text }} />
+        <TextInput accessibilityLabel="Що шукаєте?" placeholder="Що шукаєте?" placeholderTextColor={C.placeholder} selectionColor={C.accent} value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" maxLength={100} style={{ flex: 1, minWidth: 0, minHeight: 50, paddingHorizontal: 11, fontFamily: fonts.regular, fontSize: 16, color: C.text }} />
         {typed ? <Pressable accessibilityRole="button" accessibilityLabel="Знайти" onPress={search} style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.lime, opacity: pressed ? 0.8 : 1 })}><Icon name="arrow-right" size={20} color={C.dark} /></Pressable> : null}
       </View>
       </View>
