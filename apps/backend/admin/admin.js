@@ -212,7 +212,7 @@ function overview({counts:c,daily,moderation}){
  }
  fill();
  return [
-  moderation==='auto'?h('p',{class:'notice'},'Нові оголошення публікуються без перевірки (MODERATION_MODE=auto). Щоб перевіряти їх тут, поставте на сервері значення manual.'):null,
+  moderation==='auto'?h('p',{class:'notice'},'Нові оголошення публікуються без перевірки (MODERATION_MODE=auto). Щоб перевіряти послуги тут, поставте на сервері значення manual.'):null,
   h('h2',null,'Потребує уваги'),
   h('div',{class:'tiles'},
    tile('Оголошення чекають на перевірку',c.pending,c.pending?'Відкрити чергу':'Черга порожня',hash('listings')),

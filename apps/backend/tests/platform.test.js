@@ -88,6 +88,21 @@ test(real?'platform on real MongoDB':'platform on the in-memory repository',{tim
   for(const field of ['terms','place_keys','owner','indexed','moderation_note'])assert.equal(found.items[0][field],undefined,field);
   const log=(await call('get','/api/admin/audit',admin).expect(200)).body.items.map(a=>a.action);assert.ok(log.includes('listing.rejected')&&log.includes('listing.approved')&&log.includes('login'));
  });
+ await t.test('a request is visible at once, and one taken down returns only after the review',async()=>{
+  const ask={...draft,kind:'request',title:'Поклеїти шпалери у спальні',unit:'об’єкт',category:'painting',work_items:[]},before=mail.length;
+  const l=(await call('post','/api/listings',customer,{...ask,moderation_status:'rejected'}).expect(201)).body;assert.equal(l.moderation_status,'approved');
+  const seen=async()=>(await search(master,{kind:'request',query:'шпалери'})).total;
+  assert.equal(await seen(),1);await new Promise(r=>setTimeout(r,50));assert.equal(mail.length,before);
+  assert.equal((await call('patch','/api/listings/'+l.id,customer,{...ask,price:900}).expect(200)).body.moderation_status,'approved');
+  await call('patch','/api/admin/listings/'+l.id,admin,{moderation_status:'rejected',note:'Уточніть, що саме зробити.'}).expect(200);assert.equal(await seen(),0);
+  for(const price of [950,960])assert.equal((await call('patch','/api/listings/'+l.id,customer,{...ask,price}).expect(200)).body.moderation_status,'pending');
+  assert.equal(await seen(),0);
+  // Послуга не обходить перевірку через зміну виду.
+  await call('patch','/api/admin/listings/'+l.id,admin,{moderation_status:'approved'}).expect(200);assert.equal(await seen(),1);
+  assert.equal((await call('patch','/api/listings/'+l.id,customer,{...ask,kind:'service'}).expect(200)).body.moderation_status,'pending');
+  assert.equal((await call('patch','/api/listings/'+l.id,customer,ask).expect(200)).body.moderation_status,'pending');
+  await call('delete','/api/listings/'+l.id,customer);await m.Listing.deleteOne({_id:l.id});
+ });
  await t.test('teams: the type and size are kept when an old app saves the profile',async()=>{
   team=await person('team',{role:'professional',specialties:['roof'],city:'Львів'});
   const own={name:'Бригада Дах',city:'Львів',bio:'Покрівлі під ключ',role:'professional',specialties:['roof'],experience_years:12,availability:'available',avatar_url:''};

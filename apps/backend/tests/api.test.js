@@ -66,7 +66,7 @@ test(process.env.KLADKA_REAL_MONGO ? 'real MongoDB replica-set API integration' 
  });
   await t.test('request offers and order lifecycle',async()=>{
    requestListing=(await call('post','/api/listings',a.token,{...draft,kind:'request',title:'Потрібен майстер для ремонту',price:null}).expect(201)).body;
-   await m.Listing.updateOne({_id:requestListing.id},{$set:{moderation_status:'approved'}});
+   assert.equal(requestListing.moderation_status,'approved');
    offer=(await call('post','/api/requests/'+requestListing.id+'/offers',b.token,{message:'Готовий виконати роботу.',price:1700,unit:'м²'}).expect(201)).body;
    await call('post','/api/requests/'+requestListing.id+'/offers',c.token,{message:'Можу взяти в роботу.',price:1800,unit:'м²'}).expect(201);
    await call('post','/api/offers/'+offer.id+'/accept',b.token).expect(404);

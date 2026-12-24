@@ -70,7 +70,7 @@ async function main() {
       await customer.getByRole('button', { name: new RegExp(`^Показати ${teams} результат`) }).click();
       await customer.getByText(new RegExp(`^${teams} результат`)).first().waitFor();
     });
-    await step('Замовник публікує заявку, і вона чекає на перевірку', async () => {
+    await step('Замовник публікує заявку, і її видно одразу', async () => {
       await customer.goto(BASE + '/edit?kind=request');
       await customer.getByLabel('Назва оголошення').fill(TITLE);
       await customer.press('Обрати перелік робіт');
@@ -81,16 +81,18 @@ async function main() {
       await customer.getByRole('button', { name: /^Бажана дата/ }).click(); await customer.press('Наступний місяць'); await customer.getByRole('button', { name: /^15\./ }).click();
       await customer.getByTestId('save-listing').click(); await customer.waitForURL(/\/listing\//);
       listing = customer.url().split('/').pop();
-      await customer.getByText(/на перевірці/i).first().waitFor(); await customer.getByText(/Має бути готово: до 15\./).waitFor();
-      assert.equal((await customer.api('/api/workspace?scope=own')).listings.find(l => l.id === listing).moderation_status, 'pending');
+      await customer.getByText(/Має бути готово: до 15\./).waitFor();
+      assert.equal((await customer.api('/api/workspace?scope=own')).listings.find(l => l.id === listing).moderation_status, 'approved');
     });
-    await step('Адміністратор входить за кодом і схвалює заявку', async () => {
+    await step('Адміністратор входить за кодом, схвалює послугу й бачить нову заявку', async () => {
       await admin.goto(BASE + '/admin'); await admin.fill('#email', 'admin@example.com'); await admin.fill('#password', PASSWORD);
       await admin.getByText('Отримати код').click(); await admin.waitForSelector('#code');
       await admin.fill('#code', await code('admin@example.com')); await admin.getByRole('button', { name: 'Увійти' }).click(); await admin.waitForSelector('.tiles');
       await admin.goto(BASE + '/admin/#/listings');
-      const item = admin.locator('.item', { hasText: TITLE });
+      const item = admin.locator('.item', { hasText: 'Шпаклювання та фарбування під ключ' });
       await item.getByText('Схвалити').click(); await item.waitFor({ state: 'detached' });
+      await admin.goto(BASE + '/admin/#/listings?status=approved&kind=request');
+      await admin.locator('.item', { hasText: TITLE }).getByText('Зняти з публікації…').waitFor();
     });
     await step('Майстер знаходить заявку та надсилає ціну', async () => {
       await master.goto(BASE);

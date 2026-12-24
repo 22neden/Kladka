@@ -166,9 +166,15 @@ function createApp(c,sendMail) {
   const needed_by=b.kind!=='request'||b.needed_by===null?null:b.needed_by===undefined?undefined:futureDay(b.needed_by,saved);
   return {kind:choice(b.kind,['service','request']),title:text(b.title,8,100),description:text(b.description,30,5000),category:choice(b.category,categories),city:text(b.city,2,80),price,unit:text(b.unit||'',0,30),team_name:text(b.team_name||'',0,100),images,work_items:b.work_items||[],urgency:b.urgency||undefined,...(needed_by===undefined?{}:{needed_by})};
  }
- const review={moderation_status:c.moderation==='auto'?'approved':'pending',moderation_note:''};
- app.post('/api/listings',auth,async(req,res)=>{await limit('listing:'+req.user._id,20,3600000);const input=await listingInput(req.body,req.user._id);const l=await m.Listing.create({...input,...listingIndex(input),...review,owner_id:req.user._id});await syncUser(req.user._id);void remindAdmins();res.status(201).json(wireListing(l,req.user._id));});
- app.patch('/api/listings/:id',auth,async(req,res)=>{const old=await m.Listing.findOne({_id:req.params.id,owner_id:req.user._id}).select('needed_by').lean();const input=await listingInput(req.body,req.user._id,old?.needed_by);const l=await m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id},{$set:{...input,...listingIndex(input),...review}},{returnDocument:'after'});if(!l)fail(404,'Оголошення недоступне.');await syncUser(req.user._id);void remindAdmins();res.json(wireListing(l,req.user._id));});
+ const review=published=>({moderation_status:published||c.moderation==='auto'?'approved':'pending',moderation_note:''});
+ // Заявку видно одразу, адміністратор може зняти її пізніше. Послуги спершу перевіряють.
+ const atOnce=input=>input.kind==='request';
+ app.post('/api/listings',auth,async(req,res)=>{await limit('listing:'+req.user._id,20,3600000);const input=await listingInput(req.body,req.user._id);const l=await m.Listing.create({...input,...listingIndex(input),...review(atOnce(input)),owner_id:req.user._id});await syncUser(req.user._id);if(l.moderation_status==='pending')void remindAdmins();res.status(201).json(wireListing(l,req.user._id));});
+ app.patch('/api/listings/:id',auth,async(req,res)=>{const old=await m.Listing.findOne({_id:req.params.id,owner_id:req.user._id}).select('needed_by').lean();const input=await listingInput(req.body,req.user._id,old?.needed_by);
+  const save=(where,published)=>m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id,...where},{$set:{...input,...listingIndex(input),...review(published)}},{returnDocument:'after'});
+  // Зняте адміністратором після правок чекає на перевірку. Умова в самому запиті: рішення могло змінитися щойно.
+  const l=atOnce(input)&&await save({moderation_status:'approved'},true)||await save({},false);
+  if(!l)fail(404,'Оголошення недоступне.');await syncUser(req.user._id);if(l.moderation_status==='pending')void remindAdmins();res.json(wireListing(l,req.user._id));});
  app.patch('/api/listings/:id/status',auth,async(req,res)=>{const status=choice(req.body.status,['active','closed','hidden']);const l=await m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id},{$set:{status}},{returnDocument:'after'});if(!l)fail(404,'Оголошення недоступне.');await syncUser(req.user._id);res.json({ok:true});});
  app.put('/api/favorites/:id',auth,async(req,res)=>{await visibleListing(req.params.id,req.user._id);await m.Favorite.updateOne({user_id:req.user._id,listing_id:req.params.id},{$setOnInsert:{user_id:req.user._id,listing_id:req.params.id}},{upsert:true});res.json({ok:true});});
  app.delete('/api/favorites/:id',auth,async(req,res)=>{await m.Favorite.deleteOne({user_id:req.user._id,listing_id:req.params.id});res.json({ok:true});});
