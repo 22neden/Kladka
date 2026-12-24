@@ -1,10 +1,12 @@
-import React, { useState, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { C, fonts, categoryTitle, shadow } from '../theme';
 import type { Listing, Profile } from '../domain/types';
 import { imageSource } from '../lib/media';
-import { initials, priceLabel, ratingLabel, reviewsLabel, shortDate } from '../domain/logic';
+import { initials, priceLabel, ratingLabel, reviewsLabel, shortDate, trustLabel } from '../domain/logic';
+import { neededByLabel } from '../domain/dates';
+import { COLUMN, FULL, useColumns, useWide } from '../lib/layout';
 import type { IconName } from '../icons';
 import { useStore } from '../state/AppStore';
 import { Icon } from './Icon';
@@ -74,6 +76,8 @@ export function Status({ title, tone, icon }: { title: string; tone: Tone; icon?
     {icon ? <Icon name={icon} size={14} color={color} /> : null}<T weight="medium" numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, lineHeight: 17, color }}>{title}</T>
   </View>;
 }
+/** Shown only when an administrator has checked the person. */
+export function Trusted({ person }: { person?: Pick<Profile, 'provider_type' | 'trusted'> }) { return person?.trusted ? <Status title={trustLabel(person)} tone="green" icon="check-circle" /> : null; }
 /** A quiet bordered button inside a card. */
 export function CardButton({ title, onPress, icon, disabled = false, expanded }: { title: string; onPress: () => void; icon?: IconName; disabled?: boolean; expanded?: boolean }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled, expanded }} aria-expanded={expanded} disabled={disabled} onPress={onPress} style={({ pressed }) => ({ minHeight: 44, borderRadius: 13, borderWidth: 1, borderColor: C.accentLine, backgroundColor: pressed ? C.accentSoft : C.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, opacity: disabled ? 0.5 : 1 })}>
@@ -115,7 +119,30 @@ export function Header({ title, onBack, right, center = false }: { title: string
     <T accessibilityRole="header" weight="display" style={[{ fontSize: 22, letterSpacing: -0.4, flex: 1 }, center && { fontSize: 19, textAlign: 'center' }]}>{title}</T>{right}
   </Row>;
 }
-export function Page({ children, bottom = false }: { children: ReactNode; bottom?: boolean }) { return <SafeAreaView edges={bottom ? ['top', 'bottom'] : ['top']} style={{ flex: 1, backgroundColor: C.bg }}>{children}</SafeAreaView>; }
+/** `full` — a screen with a grid of cards; the others stay a readable column on a computer. */
+export function Page({ children, bottom = false, full = false }: { children: ReactNode; bottom?: boolean; full?: boolean }) {
+  const wide = useWide();
+  const outer = useRef<React.ComponentRef<typeof View>>(null);
+  // Коліщатко миші над порожнім полем збоку має прокручувати сторінку, як на будь-якому сайті.
+  useEffect(() => {
+    if (!wide) return;
+    const node = outer.current as unknown as HTMLElement;
+    const onWheel = (e: WheelEvent) => {
+      if (e.target !== node) return;
+      [...node.querySelectorAll('div')].find(el => el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY))?.scrollBy({ top: e.deltaY });
+    };
+    node.addEventListener('wheel', onWheel, { passive: true });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [wide]);
+  return <View ref={outer} style={{ flex: 1, backgroundColor: C.bg }}><SafeAreaView edges={bottom ? ['top', 'bottom'] : ['top']} style={[{ flex: 1, width: '100%' }, wide && { maxWidth: full ? FULL : COLUMN, alignSelf: 'center', paddingTop: 14 }]}>{children}</SafeAreaView></View>;
+}
+/** Width of a cell so that an incomplete last row keeps the same card size. */
+export const cellStyle = (columns: number, gap: number) => columns < 2 ? { width: '100%' as const } : { width: `calc((100% - ${gap * (columns - 1)}px) / ${columns})` } as unknown as ViewStyle;
+/** Cards one under another on a phone and in columns on a computer. */
+export function Grid({ children, max = 3 }: { children: ReactNode; max?: number }) {
+  const columns = Math.min(useColumns(), max);
+  return columns < 2 ? <>{children}</> : <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 16 }}>{React.Children.map(children, child => child ? <View style={cellStyle(columns, 16)}>{child}</View> : null)}</View>;
+}
 export function Empty({ title, body, icon = 'search', action }: { title: string; body: string; icon?: IconName; action?: ReactNode }) {
   return <View style={s.empty}><View style={s.emptyIcon}><Icon name={icon} color={C.accent} size={27} /></View><T weight="bold" style={{ fontSize: 20, textAlign: 'center' }}>{title}</T><T style={{ textAlign: 'center', color: C.muted, maxWidth: 310 }}>{body}</T>{action}</View>;
 }
@@ -147,7 +174,7 @@ export function ListingCard({ listing, onPress, compact = false, author, reasons
         <Row style={{ justifyContent: 'space-between', gap: 8 }}><Row style={{ flex: 1, gap: 8 }}><T style={{ fontSize: 12, color: C.muted, flexShrink: 1 }} numberOfLines={1}>{listing.team_name || (listing.kind === 'service' ? person?.name || 'Майстер' : 'Заявка на роботи')}</T><Rating person={person} /></Row><Row style={{ gap: 4, flexShrink: 0, maxWidth: '50%' }}><Icon name="map-pin" color={C.muted} size={12} /><T numberOfLines={1} style={{ color: C.muted, fontSize: 12, flexShrink: 1 }}>{listing.city}</T></Row></Row>
         <T weight="bold" style={{ fontSize: 19, lineHeight: 27 }} numberOfLines={2}>{listing.title}</T>
         <Row style={{ justifyContent: 'space-between', paddingTop: 4 }}><T weight="bold" style={{ color: C.accent, fontSize: 16 }}>{priceLabel(listing)}</T><Icon name="arrow-up-right" color={C.accent} size={21} /></Row>
-        {listing.kind === 'request' ? <T style={{ color: C.muted, fontSize: 11 }}>{listing.urgency === 'urgent' ? 'Терміново · ' : ''}{shortDate(listing.created_at)}</T> : null}
+        {listing.kind === 'request' ? <T style={{ color: C.muted, fontSize: 11 }}>{[listing.urgency === 'urgent' ? 'Терміново' : '', neededByLabel(listing), shortDate(listing.created_at)].filter(Boolean).join(' · ')}</T> : null}
         <Reasons list={reasons} />
       </View>
     </Pressable>
@@ -161,10 +188,11 @@ export function ListingCard({ listing, onPress, compact = false, author, reasons
 export const thinScrollbar = Platform.OS === 'web' ? { scrollbarWidth: 'thin', scrollbarColor: `${C.line} transparent` } as ViewStyle : undefined;
 /** Bottom sheet frame. `fill` keeps it at full height, so it does not jump when its content changes (search, tabs). */
 export function Sheet({ title, open, onClose, onBack, fill = false, children }: { title: string; open: boolean; onClose: () => void; onBack?: () => void; fill?: boolean; children: ReactNode }) {
-  return <Modal visible={open} animationType="slide" transparent onRequestClose={onBack ?? onClose}>
-    <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: C.backdrop }}>
-      <View style={{ backgroundColor: C.card, boxShadow: shadow.lift, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '90%', height: fill ? '90%' : undefined, overflow: 'hidden', width: '100%', maxWidth: 560, alignSelf: 'center' }}>
-        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: C.line, alignSelf: 'center', marginTop: 12 }} />
+  const wide = useWide();
+  return <Modal visible={open} animationType={wide ? 'fade' : 'slide'} transparent onRequestClose={onBack ?? onClose}>
+    <View style={{ flex: 1, justifyContent: wide ? 'center' : 'flex-end', backgroundColor: C.backdrop }}>
+      <View style={{ backgroundColor: C.card, boxShadow: shadow.lift, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderBottomLeftRadius: wide ? 28 : 0, borderBottomRightRadius: wide ? 28 : 0, maxHeight: '90%', height: fill ? '90%' : undefined, overflow: 'hidden', width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+        {wide ? null : <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: C.line, alignSelf: 'center', marginTop: 12 }} />}
         <Header title={title} onBack={onBack} right={<RoundButton icon="x" label="Закрити" onPress={onClose} />} />
         {children}
       </View>

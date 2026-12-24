@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { C, categories, shadow } from '../theme';
 import { money, plural, priceLabel, providerLabel, yearsLabel } from '../domain/logic';
+import { neededByLabel } from '../domain/dates';
 import type { Picked } from '../domain/picks';
 import { regionOf } from '../domain/places';
 import { emptyFilters, toCriteria, type Master } from '../domain/search';
@@ -9,7 +10,7 @@ import type { Listing, Route } from '../domain/types';
 import { imageSource } from '../lib/media';
 import { useStore } from '../state/AppStore';
 import { useSearch } from '../state/search';
-import { Avatar, Icon, Pill, Rating, Reasons, Row, T } from './UI';
+import { Avatar, Icon, Pill, Rating, Reasons, Row, T, Trusted } from './UI';
 
 const CATEGORIES_SHOWN = 3;
 const shortTitle = (id: string) => categories.find(c => c.id === id)?.short ?? '';
@@ -28,6 +29,7 @@ export function MasterCard({ master, reasons, onPress }: { master: Master; reaso
         <T weight="bold" numberOfLines={2} style={{ fontSize: 17, lineHeight: 23 }}>{p.name}</T>
         <T style={{ fontSize: 13, lineHeight: 19, color: C.muted }}>{providerLabel(p)} · {p.city}</T>
         <Rating person={p} size={13} full />
+        <Trusted person={p} />
       </View>
     </Row>
     {master.photos.length ? <Row style={{ gap: 6 }}>{master.photos.map(uri => <Image key={uri} source={imageSource(uri)} resizeMode="cover" style={{ flex: 1, maxWidth: '50%', height: 92, borderRadius: 12, backgroundColor: C.raised }} />)}</Row> : null}
@@ -62,7 +64,7 @@ export function MiniMaster({ master, reasons, onPress }: { master: Master; reaso
 }
 function MiniRequest({ listing, reasons, onPress }: { listing: Listing; reasons?: string[]; onPress: () => void }) {
   return <MiniCard label={listing.title} onPress={onPress}>
-    <T numberOfLines={1} style={{ fontSize: 12, lineHeight: 17, color: C.muted }}>{shortTitle(listing.category)} · {listing.city}{listing.urgency === 'urgent' ? ' · Терміново' : ''}</T>
+    <T numberOfLines={1} style={{ fontSize: 12, lineHeight: 17, color: C.muted }}>{shortTitle(listing.category)} · {listing.city}{listing.needed_by ? ` · ${neededByLabel(listing)}` : listing.urgency === 'urgent' ? ' · Терміново' : ''}</T>
     <T weight="bold" numberOfLines={2} style={{ fontSize: 14, lineHeight: 20 }}>{listing.title}</T>
     <T weight="bold" numberOfLines={1} style={{ fontSize: 13, color: C.accent }}>{priceLabel(listing)}</T>
     <View style={{ flex: 1, justifyContent: 'flex-end' }}><Reasons list={reasons} /></View>

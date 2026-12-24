@@ -4,11 +4,13 @@ import { C } from '../theme';
 import { Button, Chip, Field, Header, Icon, Notice, Page, Row, T } from '../components/UI';
 import { CityField } from '../components/LocationPicker';
 import { WorkField, WorksModal } from '../components/WorkPicker';
+import { DateField } from '../components/DateField';
 import { useStore } from '../state/AppStore';
 import type { CategoryId, ListingKind, NewListing } from '../domain/types';
 import { pickPhoto } from '../lib/photos';
 import { imageSource } from '../lib/media';
 import { validateListing } from '../domain/logic';
+import { urgencyFor } from '../domain/dates';
 import { units } from '../domain/search';
 
 export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { id?: string; initialKind?: ListingKind; onBack: () => void; onSaved: (id: string) => void }) {
@@ -26,6 +28,7 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
   const [workItemsSelected, setWorkItemsSelected] = useState<string[]>(existing?.work_items || []);
   const [workItemsOpen, setWorkItemsOpen] = useState(false);
   const [urgency, setUrgency] = useState<'urgent' | 'week' | 'month'>(existing?.urgency || 'week');
+  const [neededBy, setNeededBy] = useState<string | null>(existing?.needed_by ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function photo() {
@@ -35,7 +38,7 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
   }
   async function save() {
     if (category === 'all') { setError('Оберіть вид робіт.'); return; }
-    const draft: NewListing = { title, description, kind, category, city, price: price.trim() ? Number(price.replace(',', '.')) : null, unit: kind === 'request' ? 'об’єкт' : unit, images, team_name: kind === 'service' ? team.trim() || store.profile.name : '', work_items: workItemsSelected, urgency: kind === 'request' ? urgency : undefined };
+    const draft: NewListing = { title, description, kind, category, city, price: price.trim() ? Number(price.replace(',', '.')) : null, unit: kind === 'request' ? 'об’єкт' : unit, images, team_name: kind === 'service' ? team.trim() || store.profile.name : '', work_items: workItemsSelected, urgency: kind === 'request' ? urgency : undefined, needed_by: kind === 'request' ? neededBy : null };
     const validation = validateListing(draft);
     if (validation) { setError(validation); return; }
     setBusy(true); setError('');
@@ -60,7 +63,9 @@ export function EditScreen({ id, initialKind = 'service', onBack, onSaved }: { i
             <Pressable accessibilityRole="button" accessibilityLabel={'Прибрати: ' + item} hitSlop={10} onPress={() => setWorkItemsSelected(items => items.filter(value => value !== item))}><Icon name="x" size={16} color={C.muted} /></Pressable>
           </Row>)}</View> : null}
         </View>
-        {kind === 'request' ? <View style={{ marginBottom: 22 }}><T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>ТЕРМІНОВІСТЬ</T><Row style={{ gap: 8, flexWrap: 'wrap' }}>{([['urgent','Терміново'],['week','До тижня'],['month','До місяця']] as const).map(([value,title]) => <Chip key={value} title={title} active={urgency === value} onPress={() => setUrgency(value)} />)}</Row></View> : null}
+        {kind === 'request' ? <View style={{ marginBottom: 22 }}><T weight="bold" style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>ТЕРМІНОВІСТЬ</T><Row style={{ gap: 8, flexWrap: 'wrap' }}>{([['urgent','Терміново'],['week','До тижня'],['month','До місяця']] as const).map(([value,title]) => <Chip key={value} title={title} active={urgency === value} onPress={() => setUrgency(value)} />)}</Row>
+          <T weight="bold" style={{ color: C.muted, fontSize: 12, marginTop: 20, marginBottom: 10 }}>КОЛИ МАЄ БУТИ ГОТОВО (НЕОБОВ’ЯЗКОВО)</T>
+          <DateField label="Бажана дата" value={neededBy} onChange={day => { setNeededBy(day); if (day) setUrgency(urgencyFor(day)); }} /></View> : null}
         <Field label="ОПИС РОБІТ" accessibilityLabel="Опис робіт" placeholder={kind === 'service' ? 'Які роботи виконуєте? Що входить у вартість? Як працюєте?' : 'Що потрібно зробити? Вкажіть площу, стан об’єкта та бажані терміни.'} value={description} onChangeText={setDescription} multiline maxLength={5000} />
         <CityField label="МІСТО / НАСЕЛЕНИЙ ПУНКТ" accessibilityLabel="Місто" value={city} onChange={setCity} />
         {kind === 'service' ? <Field label="НАЗВА БРИГАДИ АБО ВАШЕ ІМ’Я" placeholder={store.profile.name} value={team} onChangeText={setTeam} maxLength={100} /> : null}

@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
 import { C, categories, fonts, shadow } from '../theme';
-import { Button, ChoiceModal, Empty, Icon, Page, panel, Place, Rating, Row, Status, T, Thumb, type IconName } from '../components/UI';
+import { Button, ChoiceModal, Empty, Grid, Icon, Page, panel, Place, Rating, Row, Status, T, Thumb, type IconName } from '../components/UI';
 import { emptyFilters, toCriteria, type Master } from '../domain/search';
-import { providerLabel } from '../domain/logic';
+import { useWide } from '../lib/layout';
+import { providerLabel, trustLabel } from '../domain/logic';
 import type { CategoryId, ProviderType, Route } from '../domain/types';
 import { useStore } from '../state/AppStore';
 import { useSearch } from '../state/search';
 import { CitySheet } from './CatalogScreen';
 
 const SIDE = 20;
-const SHOWN = 5;
+const SHOWN = 5, SHOWN_WIDE = 6;
 type Navigate = (route: Route) => void;
 // «Ремонт» — це слово для пошуку: окремого виду робіт із такою назвою в довіднику немає.
 const popular: { title: string; icon: IconName; category?: CategoryId; query?: string }[] = [
@@ -43,7 +44,7 @@ function TeamCard({ master, onPress }: { master: Master; onPress: () => void }) 
   return <Pressable accessibilityRole="button" accessibilityLabel={`${p.name}, ${providerLabel(p)}, ${p.city}`} onPress={onPress} style={({ pressed }) => [panel, { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 11, marginBottom: 12, opacity: pressed ? 0.85 : 1 }]}>
     <Thumb uri={master.photos[0] ?? p.avatar_url} icon={team ? 'users' : 'user'} size={104} />
     <View style={{ flex: 1, gap: 5 }}>
-      <Status title={providerLabel(p)} tone="green" icon={team ? 'users' : 'user'} />
+      <Status title={trustLabel(p) || providerLabel(p)} tone={p.trusted ? 'green' : 'plain'} icon={p.trusted ? 'check-circle' : team ? 'users' : 'user'} />
       <T weight="bold" numberOfLines={2} style={{ fontSize: 17, lineHeight: 22 }}>{p.name}</T>
       <Place city={p.city} />
       {p.reviews ? <Rating person={p} size={13} full /> : <T style={{ fontSize: 12.5, lineHeight: 18, color: C.muted }}>Відгуків ще немає</T>}
@@ -55,6 +56,7 @@ function TeamCard({ master, onPress }: { master: Master; onPress: () => void }) 
 /** Teams from the chosen place; when there are none — from the whole country, then any masters. The heading says which. */
 function Recommended({ city, navigate }: { city: string; navigate: Navigate }) {
   const store = useStore();
+  const wide = useWide();
   const [step, setStep] = useState(0);
   const attempts: { provider: ProviderType | 'any'; city: string }[] = [...(city ? [{ provider: 'team' as const, city }] : []), { provider: 'team', city: '' }, { provider: 'any', city: '' }];
   const now = attempts[step];
@@ -66,7 +68,7 @@ function Recommended({ city, navigate }: { city: string; navigate: Navigate }) {
   return <View>
     <Section title={teams ? 'Рекомендовані бригади' : 'Рекомендовані майстри'} label={teams ? 'Усі бригади' : 'Усі майстри'} onAll={() => navigate({ name: 'search', kind: 'master', city: now.city, provider: teams ? 'team' : undefined, browse: !teams })} />
     {masters.length && !loading && city && !now.city ? <T style={{ fontSize: 12.5, lineHeight: 18, color: C.muted, marginTop: -6, marginBottom: 12 }}>{city}: бригад поки немає. Показуємо з усієї України.</T> : null}
-    {masters.length && !loading ? masters.slice(0, SHOWN).map(m => <TeamCard key={m.id} master={m} onPress={() => navigate({ name: 'publicProfile', id: m.id })} />)
+    {masters.length && !loading ? <Grid>{masters.slice(0, wide ? SHOWN_WIDE : SHOWN).map(m => <TeamCard key={m.id} master={m} onPress={() => navigate({ name: 'publicProfile', id: m.id })} />)}</Grid>
       : error ? <Empty icon="wifi-off" title="Не вдалося завантажити" body={error} action={<Button title="Спробувати ще раз" icon="refresh-cw" onPress={() => { void reload(); }} />} />
       : nothing && step === attempts.length - 1 ? <Empty icon="users" title="Бригад ще немає" body="Опишіть задачу в заявці, і майстри самі надішлють свої ціни." action={<Button title="Створити заявку" icon="plus" onPress={() => navigate({ name: 'edit', kind: 'request' })} />} />
       : <View accessibilityLabel="Завантажуємо бригади" style={{ paddingVertical: 48 }}><ActivityIndicator color={C.accent} /></View>}
@@ -75,6 +77,7 @@ function Recommended({ city, navigate }: { city: string; navigate: Navigate }) {
 
 export function HomeScreen({ navigate }: { navigate: Navigate }) {
   const store = useStore();
+  const wide = useWide();
   // Поки людина не обрала місто тут, діє місто з профілю.
   const [chosen, setChosen] = useState<string | null>(null);
   const city = chosen ?? store.profile.city.trim();
@@ -88,15 +91,17 @@ export function HomeScreen({ navigate }: { navigate: Navigate }) {
     setPulling(true);
     try { await store.refresh(); setPulls(n => n + 1); } finally { setPulling(false); }
   }
-  return <Page>
+  return <Page full>
     <ScrollView keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => { void refresh(); }} tintColor={C.accent} colors={[C.accent]} />} contentContainerStyle={{ paddingHorizontal: SIDE, paddingTop: 14, paddingBottom: 26 }}>
       <Row style={{ justifyContent: 'space-between', gap: 12, minHeight: 44, marginBottom: 14 }}>
-        <T weight="display" style={{ fontSize: 23, lineHeight: 30, letterSpacing: 0.4, color: C.accent }}>KLADKA</T>
+        {wide ? <View /> : <T weight="display" style={{ fontSize: 23, lineHeight: 30, letterSpacing: 0.4, color: C.accent }}>KLADKA</T>}
         <Pressable accessibilityRole="button" accessibilityLabel={`Обрати місто. Зараз: ${city || 'Уся Україна'}`} hitSlop={6} onPress={() => setSheet('city')} style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, opacity: pressed ? 0.6 : 1 })}>
           <Icon name="map-pin" size={18} color={C.accent} /><T weight="medium" numberOfLines={1} style={{ flexShrink: 1, fontSize: 14 }}>{city || 'Уся Україна'}</T><Icon name="chevron-down" size={16} color={C.muted} />
         </Pressable>
       </Row>
-      <T accessibilityRole="header" weight="display" style={{ fontSize: 30, lineHeight: 37, letterSpacing: -0.9, marginBottom: 10 }}>Будуйте з тими,{'\n'}кому довіряють.</T>
+      <View style={wide ? { flexDirection: 'row', alignItems: 'center', gap: 40, marginBottom: 14 } : null}>
+      <View style={wide ? { flex: 1 } : null}>
+      <T accessibilityRole="header" weight="display" style={{ fontSize: wide ? 42 : 30, lineHeight: wide ? 50 : 37, letterSpacing: -0.9, marginBottom: 10 }}>Будуйте з тими,{'\n'}кому довіряють.</T>
       <T style={{ fontSize: 15, lineHeight: 22, color: C.muted, marginBottom: 18 }}>Знаходьте майстрів, бригади та реальні будівельні замовлення.</T>
 
       <View style={[panel, { flexDirection: 'row', alignItems: 'center', paddingLeft: 15, paddingRight: 6, minHeight: 54, marginBottom: 16 }]}>
@@ -104,11 +109,14 @@ export function HomeScreen({ navigate }: { navigate: Navigate }) {
         <TextInput accessibilityLabel="Що шукаєте?" placeholder="Що шукаєте?" placeholderTextColor={C.placeholder} selectionColor={C.accent} value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" maxLength={100} style={{ flex: 1, minWidth: 0, minHeight: 50, paddingHorizontal: 11, fontFamily: fonts.regular, fontSize: 15, color: C.text }} />
         {typed ? <Pressable accessibilityRole="button" accessibilityLabel="Знайти" onPress={search} style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.lime, opacity: pressed ? 0.8 : 1 })}><Icon name="arrow-right" size={20} color={C.dark} /></Pressable> : null}
       </View>
-
+      </View>
+      <View style={wide ? { flex: 1 } : null}>
       <Row style={{ gap: 12, alignItems: 'stretch', marginBottom: 26 }}>
         <WayCard primary title={'Знайти\nбригаду'} hint="Майстри та послуги" icon="users" onPress={() => navigate({ name: 'search', kind: 'master', city, browse: true })} />
         <WayCard title={'Знайти\nроботу'} hint="Замовлення клієнтів" icon="briefcase" onPress={() => navigate({ name: 'search', kind: 'request', city, browse: true })} />
       </Row>
+      </View>
+      </View>
 
       <Section title="Популярні напрямки" label="Усі напрямки" onAll={() => setSheet('works')} />
       <Row style={{ gap: 9, alignItems: 'stretch', marginBottom: 26 }}>

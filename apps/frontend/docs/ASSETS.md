@@ -23,8 +23,8 @@ Illustrative sample interior photos downloaded from Unsplash:
 These photos illustrate fictional local sample listings only, not actual contractors' work.
 Use your own licensed photographs and actual providers' work for the live service.
 
-Hero video on the search tab (public/video, served at /video/ on the web):
+Former hero video of the search screen. Not used by the app since the catalogue shows results higher; kept in docs/media:
 
 - kladka-hero-iso.webm: original clip supplied by the project owner.
 - kladka-hero-iso.mp4: H.264 copy of the same clip for browsers without WebM support.
-- kladka-hero-iso-poster.jpg: first frame, shown while the clip loads, with reduced motion and in the native app.
+- kladka-hero-iso-poster.jpg: first frame.

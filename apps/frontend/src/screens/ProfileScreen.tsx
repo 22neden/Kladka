@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { C, categories } from '../theme';
-import { Avatar, Button, Chip, Divider, Empty, Field, Header, Icon, ListingCard, Notice, Page, Row, T } from '../components/UI';
+import { Avatar, Button, Chip, Divider, Empty, Field, Header, Icon, ListingCard, Grid, Notice, Page, Row, T } from '../components/UI';
 import { ProfileMenu } from '../components/ProfileMenu';
 import { CityField } from '../components/LocationPicker';
 import { useStore } from '../state/AppStore';
@@ -27,6 +27,7 @@ export function EditProfileScreen({ onBack }: { onBack: () => void }) {
   return <Page bottom><Header title="Редагування профілю" onBack={onBack} /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22 }}>
     <Row style={{ gap: 16, marginBottom: 24 }}><Avatar name={draft.name} uri={draft.avatar_url} size={72} /><Button title="Змінити фото" variant="secondary" busy={busy} onPress={() => { void photo(); }} />{draft.avatar_url ? <Pressable accessibilityRole="button" accessibilityLabel="Прибрати фото" disabled={busy} onPress={() => setDraft(p => ({ ...p, avatar_url: '' }))}><Icon name="x" color={C.muted} /></Pressable> : null}</Row>
     <Field label="ІМ’Я АБО НАЗВА КОМАНДИ" accessibilityLabel="Ім’я профілю" value={draft.name} maxLength={80} onChangeText={name => setDraft(p => ({ ...p, name }))} />
+    {store.profile.trusted ? <Notice lime>Ваш профіль перевірено. Якщо змінити назву, роль або тип (самостійно чи бригадою), позначка зникне до нової перевірки.</Notice> : null}
     <CityField label="МІСТО / НАСЕЛЕНИЙ ПУНКТ" accessibilityLabel="Місто профілю" value={draft.city} onChange={city => setDraft(p => ({ ...p, city }))} />
     <T weight="bold" style={label}>Я ПЕРЕВАЖНО</T>
     <Row style={{ gap: 8, marginBottom: 24, flexWrap: 'wrap' }}><Chip title="Замовляю роботи" active={!professional} onPress={() => patch({ role: 'customer' })} /><Chip title="Надаю послуги" active={professional} onPress={() => patch({ role: 'professional' })} /></Row>
@@ -51,10 +52,10 @@ export function MyListingsScreen({ onBack, navigate }: { onBack: () => void; nav
   const store = useStore();
   const [status, setStatus] = useState<'all' | 'active' | 'hidden' | 'closed'>('all');
   const listings = store.listings.filter(l => l.owner_id === store.profile.id && (status === 'all' || l.status === status));
-  return <Page><Header title="Мої оголошення" onBack={onBack} /><ScrollView contentContainerStyle={{ padding: 22, paddingBottom: 35 }}>
+  return <Page full><Header title="Мої оголошення" onBack={onBack} /><ScrollView contentContainerStyle={{ padding: 22, paddingBottom: 35 }}>
     <T style={{ color: C.muted, marginBottom: 22 }}>Усі ваші послуги та заявки. Відкрийте оголошення, щоб змінити його або завершити.</T>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 18 }} contentContainerStyle={{ gap: 8 }}>{([{ id: 'all', text: 'Усі' }, { id: 'active', text: 'Активні' }, { id: 'hidden', text: 'Приховані' }, { id: 'closed', text: 'Завершені' }] as const).map(s => <Chip key={s.id} title={s.text} active={status === s.id} onPress={() => setStatus(s.id)} />)}</ScrollView>
-    {listings.length ? listings.map(l => <ListingCard key={l.id} listing={l} onPress={() => navigate({ name: 'listing', id: l.id })} />) : <Empty title={status === 'all' ? 'Почнімо з першого оголошення' : 'У цій категорії поки порожньо'} body="Розкажіть про свої послуги або опублікуйте завдання для майстра." icon="clipboard" action={<Button title="Створити оголошення" icon="plus" onPress={() => navigate({ name: 'edit' })} />} />}
+    {listings.length ? <Grid>{listings.map(l => <ListingCard key={l.id} listing={l} onPress={() => navigate({ name: 'listing', id: l.id })} />)}</Grid> : <Empty title={status === 'all' ? 'Почнімо з першого оголошення' : 'У цій категорії поки порожньо'} body="Розкажіть про свої послуги або опублікуйте завдання для майстра." icon="clipboard" action={<Button title="Створити оголошення" icon="plus" onPress={() => navigate({ name: 'edit' })} />} />}
   </ScrollView></Page>;
 }
 export function AboutScreen({ onBack }: { onBack: () => void }) {

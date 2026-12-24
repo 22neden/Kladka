@@ -53,7 +53,7 @@ async function listings(c,page,viewer,hidden,now,uid){
   }else rows=(await find(page.offset,page.limit).select(withoutTerms).lean()).map(item=>({item,reasons:[]}));
  }
  const owners=[...new Set(rows.map(r=>r.item.owner_id))];
- const profiles=owners.length?await m.User.find({_id:{$in:owners},deleting:false}).select('profile stats').lean():[];
+ const profiles=owners.length?await m.User.find({_id:{$in:owners},deleting:false}).select('profile stats trusted_at').lean():[];
  const facets={},count=async(changes,...steps)=>m.Listing.aggregate([{$match:listingQuery({...c,...changes},hidden,now)},...steps]);
  const anyKind={category:'all',works:[]};
  if(page.facets.includes('category')){
@@ -72,7 +72,7 @@ async function listings(c,page,viewer,hidden,now,uid){
 async function masters(c,page,viewer,hidden,now){
  const owners=await m.Listing.distinct('owner_id',{kind:'service',...published,owner_id:{$nin:hidden}});
  const users=await m.User.find({verified:true,deleting:false,banned_at:null,_id:{$nin:hidden},$and:[{$or:[{_id:{$in:owners}},{'profile.role':'professional','profile.specialties.0':{$exists:true}}]},...wordsQuery(c)]})
-  .select('profile stats'+(c.query?' terms':'')).sort({_id:1}).limit(MASTERS).lean();
+  .select('profile stats trusted_at'+(c.query?' terms':'')).sort({_id:1}).limit(MASTERS).lean();
  const services=new Map(users.map(u=>[u._id,[]]));
  for(const l of await m.Listing.find({kind:'service',...published,owner_id:{$in:[...services.keys()]}}).select('owner_id kind category city price unit images work_items title team_name created_at').sort(newest).lean())services.get(l.owner_id)?.push(asListing(l));
  return domain.searchMasters(users.map(u=>({profile:{bio:'',city:'',...publicProfile(u)},services:services.get(u._id),terms:u.terms})),c,page,viewer,now);
@@ -132,7 +132,7 @@ function registerSearch(app,{auth,limit,isBlocked}){
   const open=l.status==='active'&&l.moderation_status==='approved'&&l.owner?.active!==false;
   const involved=l.owner_id===uid||await m.Order.exists({request_id:l._id,$or:[{customer_id:uid},{provider_id:uid}]})||await m.Offer.exists({request_id:l._id,provider_id:uid});
   if(!involved&&(!open||await isBlocked(uid,l.owner_id)))fail(404,'Оголошення недоступне.');
-  const owner=await m.User.findOne({_id:l.owner_id,deleting:false}).select('profile stats').lean();
+  const owner=await m.User.findOne({_id:l.owner_id,deleting:false}).select('profile stats trusted_at').lean();
   res.json({listing:wireListing(l,uid),profiles:owner?[publicProfile(owner)]:[]});
  });
  app.get('/api/members/:id',auth,async(req,res)=>{

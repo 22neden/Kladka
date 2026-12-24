@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { C, categories, shadow } from '../theme';
-import { Button, Chip, ChoiceModal, Empty, Field, Icon, ListingCard, Notice, OptionRow, Page, RoundButton, Row, Segments, T, type IconName } from '../components/UI';
-import { HeroVideo } from '../components/HeroVideo';
+import { Button, Chip, ChoiceModal, Empty, Field, Icon, ListingCard, Notice, OptionRow, Page, RoundButton, Row, Segments, T, cellStyle, type IconName } from '../components/UI';
 import { LocationPicker } from '../components/LocationPicker';
 import { MasterCard, PickStrip } from '../components/MasterCard';
 import { activeFilters, resultsLabel, SearchFilters, sortLabels } from '../components/SearchFilters';
@@ -10,16 +9,17 @@ import { WorkField, WorksModal } from '../components/WorkPicker';
 import { emptyFilters, sortsFor, toCriteria, type Filters, type Master, type SearchKind } from '../domain/search';
 import { searchWorks } from '../domain/works';
 import type { Listing, Route } from '../domain/types';
+import { useColumns } from '../lib/layout';
 import { useWantedSearch } from '../lib/navigation';
 import { useStore } from '../state/AppStore';
 import { useCounts, usePicks, useSearch } from '../state/search';
 
-const SIDE = 22;
+const SIDE = 22, GAP = 16;
 const kinds = [['service', 'Послуги'], ['master', 'Майстри та бригади'], ['request', 'Заявки']] as const;
 const texts: Record<SearchKind, { title: string; about: string; field: string; placeholder: string; heading: string; all: string }> = {
-  service: { title: 'Знайдіть.\nПорівняйте.\nЗробіть.', about: 'Послуги, бригади та рішення для вашого простору.', field: 'Пошук послуг', placeholder: 'Який майстер вам потрібен?', heading: 'Послуги майстрів', all: 'Усі послуги' },
-  master: { title: 'Оберіть майстра\nчи бригаду.', about: 'Фах, досвід, ціни та відгуки замовників.', field: 'Пошук майстрів', placeholder: 'Ім’я, фах або вид робіт', heading: 'Майстри та бригади', all: 'Усі майстри' },
-  request: { title: 'Потрібен майстер?\nОпишіть задачу.', about: 'Реальні будівельні заявки від людей по всій Україні.', field: 'Пошук заявок', placeholder: 'Знайти роботи…', heading: 'Заявки на будівництво', all: 'Усі роботи' },
+  service: { title: 'Знайдіть. Порівняйте. Зробіть.', about: 'Послуги, бригади та рішення для вашого простору.', field: 'Пошук послуг', placeholder: 'Який майстер вам потрібен?', heading: 'Послуги майстрів', all: 'Усі послуги' },
+  master: { title: 'Оберіть майстра чи бригаду.', about: 'Фах, досвід, ціни та відгуки замовників.', field: 'Пошук майстрів', placeholder: 'Ім’я, фах або вид робіт', heading: 'Майстри та бригади', all: 'Усі майстри' },
+  request: { title: 'Знайдіть роботу поруч.', about: 'Реальні будівельні заявки від людей по всій Україні.', field: 'Пошук заявок', placeholder: 'Знайти роботи…', heading: 'Заявки на будівництво', all: 'Усі роботи' },
 };
 const popularQueries = ['Ремонт квартири', 'Електрика', 'Сантехніка', 'Плитка', 'Фарбування'];
 
@@ -47,6 +47,8 @@ function CategoryTile({ title, label, icon, active, count, onPress }: { title: s
 export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }) {
   const store = useStore();
   const user = store.profile.id;
+  const columns = useColumns();
+  const wide = columns > 1;
   const [saved] = useState(() => memory.user === user ? { ...memory } : start);
   const [kind, setKind] = useState(saved.kind);
   const [filters, setFilters] = useState<Filters>(saved.filters);
@@ -117,9 +119,8 @@ export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }
   // Саме елемент, а не компонент: інакше поле пошуку губить фокус під час набору.
   // Висота верхнього блока — це й місце, де починаються результати (у вебі onLayout повідомляє лише про зміну розміру, а не положення).
   const header = <View><View onLayout={e => { resultsTop.current = e.nativeEvent.layout.height; }}>
-    <View style={{ paddingTop: 22, marginBottom: 6 }}><HeroVideo /></View>
-    <Row style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: SIDE, paddingTop: 16, justifyContent: 'space-between' }}>
-      <Row style={{ gap: 9 }}>
+    <Row style={{ paddingHorizontal: SIDE, paddingTop: wide ? 4 : 16, paddingBottom: 18, justifyContent: 'space-between' }}>
+      <Row style={{ gap: 9, opacity: wide ? 0 : 1 }}>
         <View style={{ width: 33, height: 33, backgroundColor: C.lime, borderRadius: 10, justifyContent: 'center', alignItems: 'center' }}><Icon name="layers" color={C.dark} size={18} /></View>
         <T weight="display" style={{ fontSize: 10, lineHeight: 14, letterSpacing: 0.4 }}>KLADKA.UA</T>
       </Row>
@@ -131,9 +132,8 @@ export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }
     </Row>
 
     <View style={{ paddingHorizontal: SIDE }}>
-      <T weight="bold" style={{ fontSize: 10, letterSpacing: 2, color: C.accent, marginBottom: 10 }}>KLADKA MARKET · БУДІВНИЦТВО</T>
-      <T weight="display" style={{ fontSize: 35, lineHeight: 42, letterSpacing: -1.3, marginBottom: 12 }}>{text.title}</T>
-      <T style={{ color: C.muted, fontSize: 13, lineHeight: 21, marginBottom: 18 }}>{text.about}</T>
+      <T accessibilityRole="header" weight="display" style={{ fontSize: wide ? 36 : 28, lineHeight: wide ? 44 : 34, letterSpacing: -1, marginBottom: 8 }}>{text.title}</T>
+      <T style={{ color: C.muted, fontSize: 14, lineHeight: 21, marginBottom: 16 }}>{text.about}</T>
       <View style={{ marginBottom: 14 }}><Segments value={kind} options={kinds} onChange={switchKind} /></View>
       <View>
         <Field accessibilityLabel={text.field} placeholder={text.placeholder} value={filters.query} onChangeText={value => patch({ query: value })} onSubmitEditing={() => showResults(0)} maxLength={100} returnKeyType="search" style={{ paddingLeft: 42, paddingRight: 42, marginBottom: -18 }} />
@@ -202,12 +202,15 @@ export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }
 
   const closeSheet = () => setSheet(null);
   const own = kind === 'service' ? 'service' : 'request';
-  return <Page>
+  return <Page full>
     <FlatList<Listing | Master>
+      key={columns}
+      numColumns={columns}
+      columnWrapperStyle={wide ? { gap: GAP, paddingHorizontal: SIDE } : undefined}
       ref={listRef}
       data={rows}
       keyExtractor={item => item.id}
-      renderItem={({ item }) => <View style={{ paddingHorizontal: SIDE }}>{'profile' in item
+      renderItem={({ item }) => <View style={wide ? cellStyle(columns, GAP) : { paddingHorizontal: SIDE }}>{'profile' in item
         ? <MasterCard master={item} reasons={item.id === user ? ['Це ваш профіль'] : result?.reasons[item.id]} onPress={() => navigate({ name: 'publicProfile', id: item.id })} />
         : <ListingCard listing={item} author={result?.profiles.find(p => p.id === item.owner_id)} reasons={item.owner_id === user ? ['Ваше оголошення'] : result?.reasons[item.id]} onPress={() => navigate({ name: 'listing', id: item.id })} />}</View>}
       ListHeaderComponent={header}
@@ -227,10 +230,10 @@ export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }
 
     <View pointerEvents="box-none" style={{ position: 'absolute', right: SIDE, bottom: 18, alignItems: 'flex-end', gap: 10 }}>
       {showTop ? <View style={{ borderRadius: 20, boxShadow: shadow.soft }}><RoundButton icon="arrow-up" label="Нагору" onPress={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })} /></View> : null}
-      <Pressable accessibilityRole="button" onPress={() => create(own)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.lime, paddingHorizontal: 18, paddingVertical: 14, borderRadius: 26, opacity: pressed ? 0.8 : 1, boxShadow: '0 4px 14px rgba(13, 18, 11, 0.25)' })}>
+      {wide ? null : <Pressable accessibilityRole="button" onPress={() => create(own)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.lime, paddingHorizontal: 18, paddingVertical: 14, borderRadius: 26, opacity: pressed ? 0.8 : 1, boxShadow: '0 4px 14px rgba(13, 18, 11, 0.25)' })}>
         <Icon name="plus" size={18} color={C.dark} />
         <T weight="bold" style={{ fontSize: 12, color: C.dark }}>{own === 'service' ? 'Додати послугу' : 'Створити заявку'}</T>
-      </Pressable>
+      </Pressable>}
     </View>
 
     <CitySheet open={sheet === 'city'} onClose={closeSheet} criteria={criteria} onChange={city => { patch({ city }); closeSheet(); }} />

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import type { Route } from '../domain/types';
 
@@ -10,6 +10,12 @@ const watch = (notify: () => void) => { watchers.add(notify); return () => { wat
 const wantedNow = () => wanted;
 export const useWantedSearch = () => useSyncExternalStore(watch, wantedNow, wantedNow);
 
+export type Tab = 'index' | 'search' | 'requests' | 'favorites' | 'chats' | 'profile';
+/** Спершу закриваємо відкриті поверх вкладок сторінки: інакше під вкладкою лишилася б друга копія вкладок. */
+export function openTab(tab: Tab) {
+  if (router.canDismiss()) router.dismissTo('/(tabs)');
+  router.navigate((tab === 'index' ? '/(tabs)' : `/(tabs)/${tab}`) as Href);
+}
 export function navigate(route: Route) {
   switch (route.name) {
     case 'listing': router.push({ pathname: '/listing/[id]', params: { id: route.id } }); break;
@@ -25,9 +31,7 @@ export function navigate(route: Route) {
     case 'search':
       wanted = { kind: route.kind, category: route.category, city: route.city, query: route.query, provider: route.provider, browse: route.browse, n: (wanted?.n ?? 0) + 1 };
       watchers.forEach(notify => notify());
-      // Спершу закриваємо відкриті поверх вкладок сторінки: інакше під пошуком лишилася б друга копія вкладок.
-      if (router.canDismiss()) router.dismissTo('/(tabs)');
-      router.navigate('/(tabs)/search');
+      openTab('search');
       break;
     default: router.replace('/(tabs)');
   }

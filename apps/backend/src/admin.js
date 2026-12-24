@@ -84,11 +84,11 @@ function registerAdmin(app,c,{issue,consume,limit}) {
  });
 
  app.get('/api/admin/users',admin,async(req,res)=>{
-  const filter=choice(req.query.filter||'all',['all','professional','customer','banned','unverified']),q=words(req.query.q);
-  const query={...(filter==='professional'||filter==='customer'?{'profile.role':filter}:filter==='banned'?{banned_at:{$type:'date'}}:filter==='unverified'?{verified:false}:{}),...(q?{$or:[{email:{$regex:escape(q.toLowerCase())}},{'profile.name':{$regex:escape(q),$options:'i'}},{'profile.city':{$regex:escape(q),$options:'i'}},{_id:q}]}:{})};
-  const {total,rows}=await page(m.User,query,req,{created_at:-1,_id:1},'email profile verified banned_at ban_reason stats provider created_at');
+  const filter=choice(req.query.filter||'all',['all','professional','trusted','customer','banned','unverified']),q=words(req.query.q);
+  const query={...(filter==='professional'||filter==='customer'?{'profile.role':filter}:filter==='trusted'?{trusted_at:{$type:'date'}}:filter==='banned'?{banned_at:{$type:'date'}}:filter==='unverified'?{verified:false}:{}),...(q?{$or:[{email:{$regex:escape(q.toLowerCase())}},{'profile.name':{$regex:escape(q),$options:'i'}},{'profile.city':{$regex:escape(q),$options:'i'}},{_id:q}]}:{})};
+  const {total,rows}=await page(m.User,query,req,{created_at:-1,_id:1},'email profile verified trusted_at banned_at ban_reason stats provider created_at');
   const items=await Promise.all(rows.map(async u=>({
-   id:u._id,email:u.email,verified:u.verified,admin:admins.includes(u.email),provider:u.provider||'email',created_at:u.created_at,banned_at:u.banned_at||null,ban_reason:u.ban_reason||'',
+   id:u._id,email:u.email,verified:u.verified,admin:admins.includes(u.email),provider:u.provider||'email',created_at:u.created_at,trusted_at:u.trusted_at||null,banned_at:u.banned_at||null,ban_reason:u.ban_reason||'',
    profile:u.profile||{},stats:u.stats||{},listings:await m.Listing.countDocuments({owner_id:u._id}),reports:await m.Report.countDocuments({reported_id:u._id}),
   })));
   res.json({total,items});
@@ -101,6 +101,16 @@ function registerAdmin(app,c,{issue,consume,limit}) {
   await m.User.updateOne({_id:u._id},{$set:{banned_at:banned?new Date():null,ban_reason:banned?reason:''}});
   if(banned)await m.Session.deleteMany({user_id:u._id});
   await syncUser(u._id);await log(req,banned?'user.banned':'user.unbanned','user',u._id,u.email,reason);res.json({ok:true});
+ });
+
+ // Позначка «Перевірено». Що саме перевірено, адміністратор записує в журнал: бачать лише адміністратори.
+ app.patch('/api/admin/users/:id/trust',admin,async(req,res)=>{
+  const trusted=req.body.trusted;if(typeof trusted!=='boolean')fail(400,'Перевірте дію.');
+  const note=text(req.body.note||'',0,500);if(trusted&&note.length<3)fail(400,'Запишіть, що саме перевірили.');
+  const u=await m.User.findOne({_id:text(req.params.id,1,80)});if(!u)fail(404,'Користувача не знайдено.');
+  if(trusted&&(u.profile?.role!=='professional'||!u.verified||u.banned_at))fail(400,'Позначку отримують лише майстри й бригади з підтвердженим email.');
+  await m.User.updateOne({_id:u._id},{$set:{trusted_at:trusted?new Date():null}});
+  await log(req,trusted?'user.trusted':'user.untrusted','user',u._id,u.email,note);res.json({ok:true});
  });
 
  app.get('/api/admin/reports',admin,async(req,res)=>{

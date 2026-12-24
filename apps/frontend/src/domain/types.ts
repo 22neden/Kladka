@@ -18,6 +18,8 @@ export type Profile = {
   rating?: number;
   reviews?: number;
   jobs?: number;
+  /** Set by an administrator after a check; the server never accepts it from the profile form. */
+  trusted?: boolean;
 };
 export type ProviderType = 'master' | 'team';
 export type Listing = {
@@ -39,6 +41,8 @@ export type Listing = {
   created_at: string;
   work_items?: string[];
   urgency?: 'urgent' | 'week' | 'month';
+  /** The day the work should be ready by, «2026-12-30»; only for requests. */
+  needed_by?: string | null;
 };
 export type Conversation = {
   id: string;
@@ -94,7 +98,7 @@ export type Review = {
   created_at: string;
   updated_at: string;
 };
-export type AccountSettings = { phone: string; newsletter_opt_in: boolean };
+export type AccountSettings = { phone: string; newsletter_opt_in: boolean; email_notifications?: boolean };
 export type LocalData = {
   settings?: AccountSettings;
   profile: Profile;

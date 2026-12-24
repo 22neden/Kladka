@@ -5,11 +5,12 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {randomInt}=require('node:crypto');
 const m=require('./models');
-const {fail,hash,token,otpHash,text,email,password,choice,passwordHash,verifyPassword,publicProfile,wire,wireListing}=require('./security');
+const {fail,hash,token,otpHash,text,email,password,choice,passwordHash,verifyPassword,publicProfile,wire,wireListing,futureDay}=require('./security');
 const {registerOAuth}=require('./oauth');
 const {registerSearch,isOpenMaster}=require('./search');
 const {registerAdmin}=require('./admin');
 const {published,listingIndex,syncUser}=require('./search-index');
+const {createNotifier}=require('./notify');
 const {privacyPage}=require('./privacy');
 const {version}=require('../package.json');
 const categories=require('./domain').categories.map(x=>x.id);
@@ -19,8 +20,8 @@ function createApp(c,sendMail) {
  const webIndex=path.join(webRoot,'index.html');
  app.use(cors({origin(origin,cb){cb(null,!origin||c.origins.includes(origin));},maxAge:7200}));
  app.use((req,res,next)=>{res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store'});next();});
- // Файли збірки мають хеш у назві, тож удруге їх не завантажують. Відео й іконки змінюються рідко: вистачить перевірки раз на добу.
- const lasting=file=>/^(_expo[\\/]static|assets)[\\/].*[.-][0-9a-f]{32}(@\dx)?\.\w+$/.test(file)?'public, max-age=31536000, immutable':/^(video|icons)[\\/]/.test(file)&&'public, max-age=86400';
+ // Файли збірки мають хеш у назві, тож удруге їх не завантажують. Іконки змінюються рідко: вистачить перевірки раз на добу.
+ const lasting=file=>/^(_expo[\\/]static|assets)[\\/].*[.-][0-9a-f]{32}(@\dx)?\.\w+$/.test(file)?'public, max-age=31536000, immutable':/^icons[\\/]/.test(file)&&'public, max-age=86400';
  app.use(express.static(webRoot,{setHeaders(res,file){const cache=lasting(path.relative(webRoot,file));if(cache)res.set('Cache-Control',cache);}}));
  app.use(express.json({limit:'7mb'}));
  app.use('/api',(req,_res,next)=>{if(req.body===undefined)req.body={};if(!req.body||typeof req.body!=='object'||Array.isArray(req.body))fail(400,'Очікується JSON-об’єкт.');next();});
@@ -34,6 +35,8 @@ function createApp(c,sendMail) {
   let r;try {r=await m.Rate.findOneAndUpdate({_id},{$inc:{count:1},$setOnInsert:{expires:new Date((slot+2)*ms)}},{upsert:true,returnDocument:'after'});}catch(e){if(e.code!==11000)throw e;r=await m.Rate.findOneAndUpdate({_id},{$inc:{count:1}},{returnDocument:'after'});}
   if(r.count>max) fail(429,'Забагато спроб. Зачекайте та повторіть.');
  }
+ // Сервер слухає порт ще до бази: сторінка відкривається одразу, а запити до даних чекають на з’єднання.
+ app.use('/api',async(_req,_res,next)=>{if(c.ready)await c.ready;next();});
  app.use('/api',async(req,_res,next)=>{await limit('all:'+req.ip,1500,300000);next();});
  app.use('/api/auth',async(req,_res,next)=>{await limit('auth:'+req.ip,40,900000);next();});
  const sessionPayload=async u=>{if(u.banned_at)fail(403,'Акаунт заблоковано адміністрацією. Зверніться до підтримки.','banned');const raw=token();await m.Session.create({user_id:u._id,hash:hash(raw),expires:new Date(Date.now()+30*86400000)});return {token:raw,user:{id:u._id,email:u.email}};};
@@ -101,6 +104,7 @@ function createApp(c,sendMail) {
   }catch(e){if(e.code!==11000)console.error('Нагадування адміністраторам не надіслано.');}
  }
  async function isBlocked(a,b){return Boolean(await m.Block.exists({$or:[{blocker_id:a,blocked_id:b},{blocker_id:b,blocked_id:a}]}));}
+ const notify=createNotifier(c,sendMail,isBlocked);
  async function conversationFor(id,uid,writing=false){const v=await m.Conversation.findOne({_id:text(id,1,80),$or:[{participant_a:uid},{participant_b:uid}]});if(!v)fail(404,'Чат недоступний.');if(writing&&await isBlocked(v.participant_a,v.participant_b))fail(403,'Надсилання заборонено через блокування.');return v;}
  async function visibleListing(id,uid){
   const l=await m.Listing.findById(text(id,1,80));if(!l)fail(404,'Оголошення недоступне.');
@@ -130,8 +134,8 @@ function createApp(c,sendMail) {
   ids.push(...offers.map(o=>o.provider_id),...orders.flatMap(o=>[o.provider_id,o.customer_id]));
   // Ім’я заблокованого потрібне, щоб знати, кого розблоковувати.
   if(req.query.scope==='own')ids.push(...blocks.filter(b=>b.blocker_id===uid).map(b=>b.blocked_id));
-  const profiles=await m.User.find({_id:{$in:[...new Set(ids)]},deleting:false}).select('profile stats').lean();
-  res.json({profile:publicProfile(req.user),profiles:profiles.map(publicProfile),settings:{phone:req.user.phone,newsletter_opt_in:req.user.newsletter_opt_in},...((c.admins||[]).includes(req.user.email)?{admin:true}:{}),reviews:reviews.map(wire),listings:listings.map(l=>wireListing(l,uid)),conversations:conversations.map(wire),messages:messages.map(wire).sort((a,b)=>a.created_at-b.created_at),favorites:favorites.map(f=>f.listing_id),blocked:blocks.filter(b=>b.blocker_id===uid).map(b=>b.blocked_id),readAt:Object.fromEntries(reads.map(r=>[r.conversation_id,r.last_read_at])),offers:offers.map(wire),orders:orders.map(wire),limits:{listings:1000,conversations:200,messagesPerConversation:200,offers:500,orders:200}});
+  const profiles=await m.User.find({_id:{$in:[...new Set(ids)]},deleting:false}).select('profile stats trusted_at').lean();
+  res.json({profile:publicProfile(req.user),profiles:profiles.map(publicProfile),settings:{phone:req.user.phone,newsletter_opt_in:req.user.newsletter_opt_in,email_notifications:req.user.email_notifications!==false},...((c.admins||[]).includes(req.user.email)?{admin:true}:{}),reviews:reviews.map(wire),listings:listings.map(l=>wireListing(l,uid)),conversations:conversations.map(wire),messages:messages.map(wire).sort((a,b)=>a.created_at-b.created_at),favorites:favorites.map(f=>f.listing_id),blocked:blocks.filter(b=>b.blocker_id===uid).map(b=>b.blocked_id),readAt:Object.fromEntries(reads.map(r=>[r.conversation_id,r.last_read_at])),offers:offers.map(wire),orders:orders.map(wire),limits:{listings:1000,conversations:200,messagesPerConversation:200,offers:500,orders:200}});
  });
  app.patch('/api/profile',auth,async(req,res)=>{
   const b=req.body,profile={name:text(b.name,1,80),city:text(b.city,0,80),bio:text(b.bio,0,1500),role:choice(b.role,['customer','professional']),avatar_url:await ownedImage(text(b.avatar_url||'',0,2048),req.user._id),specialties:b.specialties||[],experience_years:b.experience_years??0,availability:choice(b.availability||'available',['available','busy'])};
@@ -142,23 +146,29 @@ function createApp(c,sendMail) {
   const size=b.team_size===undefined?saved.team_size:b.team_size;
   if(type)profile.provider_type=type;
   if(type==='team'&&size!=null){if(!Number.isInteger(size)||size<2||size>500)fail(400,'У бригаді має бути від 2 до 500 людей.');profile.team_size=size;}
-  await m.User.updateOne({_id:req.user._id},{$set:{profile}});await syncUser(req.user._id);res.json({ok:true});
+  // Позначку «Перевірено» дано конкретній людині чи бригаді: інша назва або тип потребують нової перевірки.
+  const changed=req.user.trusted_at&&(profile.role!=='professional'||profile.name!==saved.name||(profile.provider_type||'master')!==(saved.provider_type||'master'));
+  await m.User.updateOne({_id:req.user._id},{$set:{profile,...(changed?{trusted_at:null}:{})}});await syncUser(req.user._id);res.json({ok:true});
  });
  app.patch('/api/settings',auth,async(req,res)=>{
   const phone=text(req.body.phone,0,24),news=req.body.newsletter_opt_in;if(typeof news!=='boolean'||phone&&!/^\+?[0-9 ()-]{7,24}$/.test(phone))fail(400,'Перевірте налаштування.');
-  await mongoose.connection.transaction(async session=>{await m.User.updateOne({_id:req.user._id},{$set:{phone,newsletter_opt_in:news}},{session});if(news!==req.user.newsletter_opt_in)await m.Consent.create([{user_id:req.user._id,type:'newsletter',value:news,version:c.termsVersion}],{session});});res.json({ok:true});
+  // Старі версії застосунку не знають про листи, тому без цього поля лишаємо збережене.
+  const letters=req.body.email_notifications??req.user.email_notifications!==false;if(typeof letters!=='boolean')fail(400,'Перевірте налаштування.');
+  await mongoose.connection.transaction(async session=>{await m.User.updateOne({_id:req.user._id},{$set:{phone,newsletter_opt_in:news,email_notifications:letters}},{session});if(news!==req.user.newsletter_opt_in)await m.Consent.create([{user_id:req.user._id,type:'newsletter',value:news,version:c.termsVersion}],{session});});res.json({ok:true});
  });
- async function listingInput(b,uid){
+ async function listingInput(b,uid,saved){
   const price=b.price;if(price!==null&&(typeof price!=='number'||!Number.isFinite(price)||price<0||price>100000000))fail(400,'Перевірте ціну.');
   if(!Array.isArray(b.images)||b.images.length>6)fail(400,'До 6 фото.');
   if(b.work_items!==undefined&&(!Array.isArray(b.work_items)||b.work_items.length>30||b.work_items.some(v=>typeof v!=='string'||v.length>180)))fail(400,'Перевірте перелік робіт.');
   if(b.urgency!==undefined&&b.urgency!==null&&!['urgent','week','month'].includes(b.urgency))fail(400,'Перевірте терміновість.');
   const images=[];for(const url of b.images)images.push(await ownedImage(text(url,1,2048),uid));
-  return {kind:choice(b.kind,['service','request']),title:text(b.title,8,100),description:text(b.description,30,5000),category:choice(b.category,categories),city:text(b.city,2,80),price,unit:text(b.unit||'',0,30),team_name:text(b.team_name||'',0,100),images,work_items:b.work_items||[],urgency:b.urgency||undefined};
+  // Без поля (старий застосунок) дата лишається, null її прибирає.
+  const needed_by=b.kind!=='request'||b.needed_by===null?null:b.needed_by===undefined?undefined:futureDay(b.needed_by,saved);
+  return {kind:choice(b.kind,['service','request']),title:text(b.title,8,100),description:text(b.description,30,5000),category:choice(b.category,categories),city:text(b.city,2,80),price,unit:text(b.unit||'',0,30),team_name:text(b.team_name||'',0,100),images,work_items:b.work_items||[],urgency:b.urgency||undefined,...(needed_by===undefined?{}:{needed_by})};
  }
  const review={moderation_status:c.moderation==='auto'?'approved':'pending',moderation_note:''};
  app.post('/api/listings',auth,async(req,res)=>{await limit('listing:'+req.user._id,20,3600000);const input=await listingInput(req.body,req.user._id);const l=await m.Listing.create({...input,...listingIndex(input),...review,owner_id:req.user._id});await syncUser(req.user._id);void remindAdmins();res.status(201).json(wireListing(l,req.user._id));});
- app.patch('/api/listings/:id',auth,async(req,res)=>{const input=await listingInput(req.body,req.user._id);const l=await m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id},{$set:{...input,...listingIndex(input),...review}},{returnDocument:'after'});if(!l)fail(404,'Оголошення недоступне.');await syncUser(req.user._id);void remindAdmins();res.json(wireListing(l,req.user._id));});
+ app.patch('/api/listings/:id',auth,async(req,res)=>{const old=await m.Listing.findOne({_id:req.params.id,owner_id:req.user._id}).select('needed_by').lean();const input=await listingInput(req.body,req.user._id,old?.needed_by);const l=await m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id},{$set:{...input,...listingIndex(input),...review}},{returnDocument:'after'});if(!l)fail(404,'Оголошення недоступне.');await syncUser(req.user._id);void remindAdmins();res.json(wireListing(l,req.user._id));});
  app.patch('/api/listings/:id/status',auth,async(req,res)=>{const status=choice(req.body.status,['active','closed','hidden']);const l=await m.Listing.findOneAndUpdate({_id:req.params.id,owner_id:req.user._id},{$set:{status}},{returnDocument:'after'});if(!l)fail(404,'Оголошення недоступне.');await syncUser(req.user._id);res.json({ok:true});});
  app.put('/api/favorites/:id',auth,async(req,res)=>{await visibleListing(req.params.id,req.user._id);await m.Favorite.updateOne({user_id:req.user._id,listing_id:req.params.id},{$setOnInsert:{user_id:req.user._id,listing_id:req.params.id}},{upsert:true});res.json({ok:true});});
  app.delete('/api/favorites/:id',auth,async(req,res)=>{await m.Favorite.deleteOne({user_id:req.user._id,listing_id:req.params.id});res.json({ok:true});});
@@ -170,6 +180,7 @@ function createApp(c,sendMail) {
   const existing=await m.Offer.findOne({request_id:request._id,provider_id:req.user._id});
   if(existing?.status==='accepted')fail(409,'Цю пропозицію вже прийнято.');
   const offer=existing?await m.Offer.findOneAndUpdate({_id:existing._id},{$set:{message,price,unit,status:'pending',updated_at:new Date()}},{returnDocument:'after'}):await m.Offer.create({request_id:request._id,provider_id:req.user._id,message,price,unit});
+  if(existing?.status!=='pending')notify.offer(request,offer);
   res.status(existing?200:201).json(wire(offer));
  });
  app.get('/api/requests/:id/offers',auth,async(req,res)=>{
@@ -195,7 +206,7 @@ function createApp(c,sendMail) {
    order=await m.Order.create([{request_id:request._id,offer_id:offer._id,customer_id:request.owner_id,provider_id:offer.provider_id,agreed_price:offer.price,unit:offer.unit}],{session});
    await m.Listing.updateOne({_id:request._id},{$set:{status:'closed'}},{session});
   });
-  res.status(201).json(wire(Array.isArray(order)?order[0]:order));
+  const saved=Array.isArray(order)?order[0]:order;notify.chosen(request,saved);res.status(201).json(wire(saved));
  });
  app.patch('/api/orders/:id/status',auth,async(req,res)=>{
   const status=choice(req.body.status,['in_progress','completed','cancelled']);const order=await m.Order.findById(text(req.params.id,1,80));if(!order||![order.customer_id,order.provider_id].includes(req.user._id))fail(404,'Замовлення недоступне.');
@@ -236,9 +247,9 @@ function createApp(c,sendMail) {
   await limit('message:'+req.user._id,60,60000);const v=await conversationFor(req.params.id,req.user._id,true),body=text(req.body.body||'',0,4000),image=req.body.image_path?text(req.body.image_path,1,80):null,client_id=text(req.body.client_id,1,80);
   if(!body&&!image)fail(400,'Порожнє повідомлення.');if(image&&!await m.Media.exists({_id:image,owner_id:req.user._id,conversation_id:v._id,visibility:'private'}))fail(400,'Вкладення недоступне.');
   let msg;try{msg=await m.Message.create({conversation_id:v._id,sender_id:req.user._id,body,image_path:image,client_id});}catch(e){if(e.code!==11000)throw e;msg=await m.Message.findOne({sender_id:req.user._id,client_id});if(msg.conversation_id!==v._id)fail(409,'Повторний ідентифікатор повідомлення.');}
-  await m.Conversation.updateOne({_id:v._id},{$max:{updated_at:msg.created_at}});res.status(201).json(wire(msg));
+  await m.Conversation.updateOne({_id:v._id},{$max:{updated_at:msg.created_at}});notify.message(v,req.user._id);res.status(201).json(wire(msg));
  });
- app.put('/api/conversations/:id/read',auth,async(req,res)=>{await conversationFor(req.params.id,req.user._id);const now=new Date();await m.Read.updateOne({user_id:req.user._id,conversation_id:req.params.id},{$set:{last_read_at:now}},{upsert:true});res.json({last_read_at:now});});
+ app.put('/api/conversations/:id/read',auth,async(req,res)=>{await conversationFor(req.params.id,req.user._id);const now=new Date();await m.Read.updateOne({user_id:req.user._id,conversation_id:req.params.id},{$set:{last_read_at:now,notified_at:null}},{upsert:true});res.json({last_read_at:now});});
  app.post('/api/reports',auth,async(req,res)=>{await limit('report:'+req.user._id,10,3600000);const reported_id=text(req.body.reported_id,1,80);if(!await m.User.exists({_id:reported_id}))fail(404,'Користувач недоступний.');await m.Report.create({reporter_id:req.user._id,reported_id,listing_id:req.body.listing_id?text(req.body.listing_id,1,80):null,reason:text(req.body.reason,3,2000)});res.status(201).json({ok:true});});
  app.put('/api/blocks/:id',auth,async(req,res)=>{if(req.params.id===req.user._id||!await m.User.exists({_id:req.params.id}))fail(400,'Користувач недоступний.');await m.Block.updateOne({blocker_id:req.user._id,blocked_id:req.params.id},{$setOnInsert:{blocker_id:req.user._id,blocked_id:req.params.id}},{upsert:true});res.json({ok:true});});
  app.delete('/api/blocks/:id',auth,async(req,res)=>{await m.Block.deleteOne({blocker_id:req.user._id,blocked_id:req.params.id});res.json({ok:true});});

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { C, categoryIcon } from '../theme';
-import { Button, CardButton, Empty, Header, Icon, Page, panel, PillTabs, Place, Rating, Row, Status, T, Thumb } from '../components/UI';
-import { priceLabel, providerLabel } from '../domain/logic';
+import { Button, CardButton, Empty, Grid, Header, Icon, Page, panel, PillTabs, Place, Rating, Row, Status, T, Thumb } from '../components/UI';
+import { neededByLabel } from '../domain/dates';
+import { priceLabel, providerLabel, trustLabel } from '../domain/logic';
 import { savedTab, type SavedTab } from '../domain/projects';
 import type { Listing, Route } from '../domain/types';
 import { imageSource } from '../lib/media';
@@ -43,14 +44,14 @@ function SavedCard({ listing, navigate }: { listing: Listing; navigate: (route: 
       <Thumb uri={listing.images[0]} icon={categoryIcon(listing.category)} size={narrow ? 84 : 118} height={narrow ? 104 : 132} radius={15} />
       <View style={{ flex: 1, gap: 6 }}>
         <View style={{ paddingRight: 34, gap: 6 }}>
-          {!active ? <Status title="Неактивне" tone="plain" icon="eye-off" /> : !request && person ? <Status title={providerLabel(person)} tone="green" icon={person.provider_type === 'team' ? 'users' : 'user'} /> : null}
+          {!active ? <Status title="Неактивне" tone="plain" icon="eye-off" /> : !request && person ? <Status title={trustLabel(person) || providerLabel(person)} tone={person.trusted ? 'green' : 'plain'} icon={person.trusted ? 'check-circle' : person.provider_type === 'team' ? 'users' : 'user'} /> : null}
           <T weight="bold" numberOfLines={request ? 3 : 2} style={{ fontSize: 16, lineHeight: 21 }}>{name}</T>
         </View>
         {request ? null : <T numberOfLines={2} style={{ fontSize: 12.5, lineHeight: 17, color: C.body }}>{listing.title}</T>}
         <Place city={listing.city} />
         {request ? <>
           <T style={{ fontSize: 13, lineHeight: 19 }}>Бюджет: <T weight="bold" style={{ fontSize: 13, lineHeight: 19 }}>{listing.price === null ? 'договірний' : priceLabel(listing)}</T></T>
-          <Row style={{ gap: 5 }}><Icon name="calendar" size={14} color={C.muted} /><T style={{ fontSize: 12.5, lineHeight: 18, color: C.muted }}>{new Date(listing.created_at).toLocaleDateString('uk-UA')}</T></Row>
+          <Row style={{ gap: 5 }}><Icon name="calendar" size={14} color={C.muted} /><T style={{ fontSize: 12.5, lineHeight: 18, color: C.muted }}>{neededByLabel(listing) || new Date(listing.created_at).toLocaleDateString('uk-UA')}</T></Row>
         </> : <><Rating person={person} size={13} full /><Photos images={listing.images.slice(1)} /></>}
       </View>
     </Pressable>
@@ -77,11 +78,11 @@ export function FavoritesScreen({ navigate }: { navigate: (route: Route) => void
   const [tab, setTab] = useState<SavedTab>(() => tabs.find(([id]) => saved.some(s => s.tab === id))?.[0] ?? 'team');
   const shown = saved.filter(s => s.tab === tab);
   const text = texts[tab];
-  return <Page>
+  return <Page full>
     <Header title="Обране" center />
     <ScrollView refreshControl={<RefreshControl refreshing={store.syncing} onRefresh={() => { void store.refresh(); }} tintColor={C.accent} />} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 30 }}>
       <View style={{ marginBottom: 18 }}><PillTabs value={tab} options={tabs} onChange={setTab} /></View>
-      {shown.length ? shown.map(({ listing }) => <SavedCard key={listing.id} listing={listing} navigate={navigate} />)
+      {shown.length ? <Grid max={2}>{shown.map(({ listing }) => <SavedCard key={listing.id} listing={listing} navigate={navigate} />)}</Grid>
         : <Empty icon="heart" title={text.title} body="Натисніть сердечко на картці послуги або заявки, і вона з’явиться тут." action={<Button title={text.button} icon="search" onPress={() => navigate(text.route)} />} />}
     </ScrollView>
   </Page>;

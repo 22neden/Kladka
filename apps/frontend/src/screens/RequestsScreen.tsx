@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { C, categoryIcon } from '../theme';
-import { Button, CardButton, Chip, Empty, Header, Notice, Page, panel, PillTabs, Place, Row, Status, T, Thumb, type IconName, type Tone } from '../components/UI';
+import { Button, CardButton, Chip, Empty, Grid, Header, Icon, Notice, Page, panel, PillTabs, Place, Row, Status, T, Thumb, type IconName, type Tone } from '../components/UI';
 import { OrderActions } from '../components/Orders';
 import { customerProjects, groupOf, providerProjects, STAGES, stageOf, type Group, type OfferState, type Project, type RequestState } from '../domain/projects';
+import { neededByLabel } from '../domain/dates';
 import { money, plural } from '../domain/logic';
 import type { Order, Route } from '../domain/types';
 import { useStore } from '../state/AppStore';
@@ -60,7 +61,7 @@ function ProjectCard({ project, side, navigate }: { project: Project; side: Side
         {listing ? <Thumb uri={listing.images[0]} icon={categoryIcon(listing.category)} size={76} /> : null}
       </Row>
       <Row style={{ justifyContent: 'space-between', gap: 10 }}><View style={{ flexShrink: 1 }}><Status title={status} tone={tone} icon={waiting && state === 'search' ? 'users' : icon} /></View><T style={{ fontSize: 12, lineHeight: 17, color: C.muted }}>{day(project.date)}</T></Row>
-      {listing?.urgency && state === 'search' ? <T style={{ fontSize: 12, lineHeight: 17, color: C.muted }}>{urgencyLabel[listing.urgency]}</T> : null}
+      {listing?.needed_by ? <Row style={{ gap: 5 }}><Icon name="calendar" size={14} color={C.muted} /><T style={{ fontSize: 12, lineHeight: 17, color: C.muted }}>{neededByLabel(listing)}</T></Row> : listing?.urgency && state === 'search' ? <T style={{ fontSize: 12, lineHeight: 17, color: C.muted }}>{urgencyLabel[listing.urgency]}</T> : null}
       {state === 'rejected' && customer && listing?.moderation_note ? <T style={{ fontSize: 12.5, lineHeight: 18, color: C.danger }}>Причина: {listing.moderation_note}</T> : null}
       {offer?.message ? <T numberOfLines={3} style={{ fontSize: 13, lineHeight: 19, color: C.muted }}>{offer.message}</T> : null}
       {order ? <Stages order={order} /> : null}
@@ -84,7 +85,7 @@ export function RequestsScreen({ navigate }: { navigate: (route: Route) => void 
   const count = (id: Group) => projects.filter(p => groupOf(p) === id).length;
   const shown = group === 'all' ? projects : projects.filter(p => groupOf(p) === group);
   const chips: [Group | 'all', string][] = [['all', 'Всі'], ['search', `${customer ? 'У пошуку' : 'На розгляді'} (${count('search')})`], ['work', `В роботі (${count('work')})`], ['done', 'Завершені']];
-  return <Page>
+  return <Page full>
     <Header title="Мої заявки та проєкти" center />
     <ScrollView refreshControl={<RefreshControl refreshing={store.syncing} onRefresh={() => { void store.refresh(); }} tintColor={C.accent} />} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 30 }}>
       <PillTabs value={side} options={[['customer', 'Я замовник'], ['provider', 'Я виконавець']]} onChange={next => { setSide(next); setGroup('all'); }} />
@@ -93,7 +94,7 @@ export function RequestsScreen({ navigate }: { navigate: (route: Route) => void 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginBottom: 16, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
         {chips.map(([id, title]) => <Chip key={id} title={title} soft active={group === id} onPress={() => setGroup(id)} />)}
       </ScrollView>
-      {shown.length ? shown.map(p => <ProjectCard key={p.id} project={p} side={side} navigate={navigate} />)
+      {shown.length ? <Grid max={2}>{shown.map(p => <ProjectCard key={p.id} project={p} side={side} navigate={navigate} />)}</Grid>
         : projects.length ? <Empty icon="clipboard" title="Тут поки порожньо" body="У цьому розділі немає жодного запису." action={<Button title="Показати всі" variant="secondary" onPress={() => setGroup('all')} />} />
         : customer ? <Empty title="Створіть першу заявку" body="Опишіть будівельну задачу — майстри побачать її та надішлють свої пропозиції." icon="clipboard" action={<Button title="Створити заявку" icon="plus" onPress={() => navigate({ name: 'edit', kind: 'request' })} />} />
         : <Empty title="Пропозицій ще немає" body="Відкрийте заявку в пошуку та запропонуйте свої будівельні послуги." icon="send" action={<Button title="Знайти роботу" icon="briefcase" onPress={() => navigate({ name: 'search', kind: 'request', browse: true })} />} />}

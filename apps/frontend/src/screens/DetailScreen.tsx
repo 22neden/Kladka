@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { C, categoryTitle } from '../theme';
-import { Avatar, Button, Divider, Empty, Field, Header, Icon, Notice, Page, Pill, Rating, RoundButton, Row, T } from '../components/UI';
+import { Avatar, Button, Divider, Empty, Field, Header, Icon, Notice, Page, Pill, Rating, RoundButton, Row, T, Trusted } from '../components/UI';
 import { SuitableMasters } from '../components/MasterCard';
 import { Moderation } from '../components/Moderation';
 import { OrderActions, offerStatusLabel, orderStatusLabel } from '../components/Orders';
@@ -9,25 +9,28 @@ import { useStore } from '../state/AppStore';
 import { useListing, usePerson } from '../state/search';
 import { imageSource } from '../lib/media';
 import { money, priceLabel, providerLabel, shortDate } from '../domain/logic';
+import { neededByLabel } from '../domain/dates';
 import { isPublished } from '../domain/search';
 import type { Listing, Offer, Route } from '../domain/types';
 
 const SIDE = 22;
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 
-function Gallery({ images, category, width }: { images: string[]; category: string; width: number }) {
+function Gallery({ images, category }: { images: string[]; category: string }) {
+  const [width, setWidth] = useState(0);
+  const height = width > 560 ? 420 : 300;
   const scroll = useRef<ScrollViewInstance>(null);
   const [index, setIndex] = useState(0);
   const go = (to: number) => scroll.current?.scrollTo({ x: to * width, animated: true });
-  return <View style={{ borderRadius: 22, overflow: 'hidden', height: 300, marginBottom: 24 }}>
-    <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={100} onScroll={e => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}>
-      {images.map((uri, i) => <Image key={uri + i} source={imageSource(uri)} accessibilityLabel={`Фото ${i + 1} з ${images.length}`} resizeMode="cover" style={{ width, height: 300, backgroundColor: C.raised }} />)}
+  return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ borderRadius: 22, overflow: 'hidden', height, marginBottom: 24 }}>
+    <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={100} onScroll={e => setIndex(Math.round(e.nativeEvent.contentOffset.x / (width || 1)))}>
+      {images.map((uri, i) => <Image key={uri + i} source={imageSource(uri)} accessibilityLabel={`Фото ${i + 1} з ${images.length}`} resizeMode="cover" style={{ width, height, backgroundColor: C.raised }} />)}
     </ScrollView>
     <View style={{ position: 'absolute', left: 14, top: 14 }}><Pill lime>{category}</Pill></View>
     {images.length > 1 ? <View style={{ position: 'absolute', right: 14, bottom: 14 }}><Pill>{index + 1} / {images.length}</Pill></View> : null}
     {/* Мишею гортати незручно, тому у вебі є стрілки. */}
-    {Platform.OS === 'web' && index > 0 ? <View style={{ position: 'absolute', left: 12, top: 130 }}><RoundButton icon="chevron-left" label="Попереднє фото" onPress={() => go(index - 1)} /></View> : null}
-    {Platform.OS === 'web' && index < images.length - 1 ? <View style={{ position: 'absolute', right: 12, top: 130 }}><RoundButton icon="chevron-right" label="Наступне фото" onPress={() => go(index + 1)} /></View> : null}
+    {Platform.OS === 'web' && index > 0 ? <View style={{ position: 'absolute', left: 12, top: height / 2 - 20 }}><RoundButton icon="chevron-left" label="Попереднє фото" onPress={() => go(index - 1)} /></View> : null}
+    {Platform.OS === 'web' && index < images.length - 1 ? <View style={{ position: 'absolute', right: 12, top: height / 2 - 20 }}><RoundButton icon="chevron-right" label="Наступне фото" onPress={() => go(index + 1)} /></View> : null}
   </View>;
 }
 
@@ -37,7 +40,7 @@ function OfferCard({ offer, busy, act, onChat, navigate }: { offer: Offer; busy:
   return <View style={{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 16, marginBottom: 12, gap: 10 }}>
     <Pressable accessibilityRole="button" accessibilityLabel={`Профіль: ${provider?.name || 'Майстер'}`} onPress={() => navigate({ name: 'publicProfile', id: offer.provider_id })} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.7 : 1 })}>
       <Avatar name={provider?.name || 'Майстер'} uri={provider?.avatar_url} size={44} />
-      <View style={{ flex: 1 }}><T weight="bold">{provider?.name || 'Майстер'}</T>{provider ? <T style={{ fontSize: 12, lineHeight: 18, color: C.muted }}>{providerLabel(provider)} · {provider.city}</T> : null}<Rating person={provider} full /></View>
+      <View style={{ flex: 1 }}><T weight="bold">{provider?.name || 'Майстер'}</T>{provider ? <T style={{ fontSize: 12, lineHeight: 18, color: C.muted }}>{providerLabel(provider)} · {provider.city}</T> : null}<Rating person={provider} full /><Trusted person={provider} /></View>
       <Icon name="chevron-right" size={18} color={C.muted} />
     </Pressable>
     <T weight="bold" style={{ fontSize: 18, lineHeight: 25, color: C.accent }}>{money(offer.price, offer.unit)}</T>
@@ -76,7 +79,6 @@ function Detail({ listing, onBack, navigate }: { listing: Listing; onBack: () =>
   // Prefill the form once per own offer (adjusting state during render instead of in an effect).
   const [prefilledOffer, setPrefilledOffer] = useState<string>();
   if (ownOffer && ownOffer.id !== prefilledOffer) { setPrefilledOffer(ownOffer.id); setOfferMessage(ownOffer.message); setOfferPrice(String(ownOffer.price)); }
-  const width = Math.min(useWindowDimensions().width, 520) - SIDE * 2;
   const owner = listing.owner_id === store.profile.id;
   const favorite = store.favorites.includes(id);
   const blocked = store.blocked.includes(listing.owner_id);
@@ -101,7 +103,7 @@ function Detail({ listing, onBack, navigate }: { listing: Listing; onBack: () =>
   return <Page bottom>
     <Header title={request ? 'Заявка на роботи' : 'Послуга'} onBack={onBack} right={!owner ? <RoundButton icon="more-horizontal" label="Поскаржитися або заблокувати" onPress={() => setModeration(true)} /> : undefined} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 20 }}>
-      {listing.images.length ? <Gallery images={listing.images} category={categoryTitle(listing.category)} width={width} /> : <View style={{ marginBottom: 14 }}><Pill lime>{categoryTitle(listing.category)}</Pill></View>}
+      {listing.images.length ? <Gallery images={listing.images} category={categoryTitle(listing.category)} /> : <View style={{ marginBottom: 14 }}><Pill lime>{categoryTitle(listing.category)}</Pill></View>}
       {sample ? <Notice>Приклад оголошення. Профіль, вартість та роботи не є реальною пропозицією послуг.</Notice> : null}
       {listing.moderation_status === 'pending' ? <Notice lime>Оголошення на перевірці. Воно з’явиться в каталозі після схвалення адміністратором.</Notice> : listing.moderation_status === 'rejected' ? <Notice>{`Оголошення відхилено.${listing.moderation_note ? ` Причина: ${listing.moderation_note}` : ''} Виправте опис або фото та збережіть його для повторної перевірки.`}</Notice> : null}
       <Row style={{ gap: 6, marginBottom: 12 }}><Icon name="map-pin" size={14} color={C.muted} /><T style={{ color: C.muted, fontSize: 12 }}>{listing.city} · {shortDate(listing.created_at)}</T></Row>
@@ -112,14 +114,14 @@ function Detail({ listing, onBack, navigate }: { listing: Listing; onBack: () =>
       <T weight="bold" style={{ fontSize: 18, marginBottom: 12 }}>Про {request ? 'завдання' : 'послугу'}</T>
       <T selectable style={{ color: C.body, lineHeight: 25 }}>{listing.description}</T>
       {listing.work_items?.length ? <View style={{ marginTop: 18, gap: 8 }}><T weight="bold" style={{ fontSize: 15 }}>Перелік робіт</T>{listing.work_items.map(item => <Row key={item} style={{ gap: 10, alignItems: 'flex-start' }}><View style={{ marginTop: 2 }}><Icon name="check" size={16} color={C.accent} /></View><T style={{ flex: 1, color: C.body }}>{item}</T></Row>)}</View> : null}
-      {listing.urgency ? <View style={{ marginTop: 18, marginBottom: -16 }}><Notice lime>{listing.urgency === 'urgent' ? 'Терміново' : listing.urgency === 'week' ? 'Потрібно до тижня' : 'Потрібно до місяця'}</Notice></View> : null}
+      {listing.needed_by || listing.urgency ? <View style={{ marginTop: 18, marginBottom: -16 }}><Notice lime>{listing.needed_by ? `Має бути готово: ${neededByLabel(listing).toLowerCase()}` : listing.urgency === 'urgent' ? 'Терміново' : listing.urgency === 'week' ? 'Потрібно до тижня' : 'Потрібно до місяця'}</Notice></View> : null}
       <Divider />
       <Pressable accessibilityRole="button" accessibilityLabel={`Профіль: ${name}`} onPress={() => navigate({ name: 'publicProfile', id: listing.owner_id })} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 13, padding: 14, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: pressed ? C.raised : C.card })}>
         <Avatar name={name} uri={profile?.avatar_url} />
         <View style={{ flex: 1, gap: 2 }}>
           <T weight="bold" style={{ fontSize: 16, lineHeight: 22 }}>{name}</T>
           <T style={{ color: C.muted, fontSize: 12, lineHeight: 18 }}>{request ? 'Замовник' : profile ? providerLabel(profile) : 'Майстер'}{profile?.city ? ` · ${profile.city}` : ''}</T>
-          {request ? null : <Rating person={profile} size={13} full />}
+          {request ? null : <><Rating person={profile} size={13} full /><Trusted person={profile} /></>}
         </View>
         <Icon name="chevron-right" size={20} color={C.muted} />
       </Pressable>

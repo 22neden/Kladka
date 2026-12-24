@@ -3,10 +3,10 @@ import { Animated, BackHandler, Easing, Platform, Pressable, View, useWindowDime
 import { Tabs, router, type Href } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../../theme';
-import { Button, ChoiceModal, Icon, T, type IconName } from '../../components/UI';
-import { useStore } from '../../state/AppStore';
+import { Icon, T, type IconName } from '../../components/UI';
 import { navigate } from '../../lib/navigation';
-import { otherParticipant } from '../../domain/logic';
+import { useWide } from '../../lib/layout';
+import { CreateSheet, useUnread } from '../../components/Nav';
 import { ProfileMenu } from '../../components/ProfileMenu';
 import type { Route } from '../../domain/types';
 const items: { name: string; label: string; icon: IconName; test: string }[] = [
@@ -18,16 +18,12 @@ const items: { name: string; label: string; icon: IconName; test: string }[] = [
 ];
 type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
 function TabBar({ state, menuOpen, onProfile }: TabBarProps & { menuOpen: boolean; onProfile: () => void }) {
-  const store = useStore();
   const insets = useSafeAreaInsets();
   const [createOpen, setCreateOpen] = useState(false);
   // Пошук відкривається з головної, «Обране» — з меню профілю: власних кнопок унизу вони не мають.
   const route = state.routes[state.index].name;
   const current = menuOpen || route === 'favorites' ? 'profile' : route === 'search' ? 'index' : route;
-  const unread = store.messages.filter(m => {
-    const conv = store.conversations.find(c => c.id === m.conversation_id);
-    return conv && !store.blocked.includes(otherParticipant(conv, store.profile.id)) && m.sender_id !== store.profile.id && m.created_at > (store.readAt[m.conversation_id] || '');
-  }).length;
+  const unread = useUnread();
   return <>
     <View style={{ backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingBottom: Math.max(insets.bottom, 10), paddingTop: 8, flexDirection: 'row', alignItems: 'flex-end' }}>
       {items.map(t => {
@@ -39,15 +35,16 @@ function TabBar({ state, menuOpen, onProfile }: TabBarProps & { menuOpen: boolea
         </Pressable>;
       })}
     </View>
-    <ChoiceModal title="Що хочете додати?" open={createOpen} onClose={() => setCreateOpen(false)}>
-      <View style={{ gap: 16 }}><T style={{ color: C.muted, marginBottom: 8 }}>Оголошення — перший крок до спільного проєкту.</T><Button title="Пропоную будівельні послуги" icon="tool" onPress={() => { setCreateOpen(false); navigate({ name: 'edit', kind: 'service' }); }} /><Button title="Шукаю майстра / бригаду" icon="home" variant="secondary" onPress={() => { setCreateOpen(false); navigate({ name: 'edit', kind: 'request' }); }} /></View>
-    </ChoiceModal>
+    <CreateSheet open={createOpen} onClose={() => setCreateOpen(false)} />
   </>;
 }
 const easing = Easing.bezier(0.2, 0.8, 0.2, 1);
 const nativeDriver = Platform.OS !== 'web';
 export default function TabsLayout() {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const wide = useWide();
+  const [menuAsked, setMenuOpen] = useState(false);
+  // На широкому екрані меню стоїть збоку, тож шухляда не потрібна.
+  const menuOpen = menuAsked && !wide;
   const [menuMounted, setMenuMounted] = useState(false);
   const [progress] = useState(() => new Animated.Value(0));
   const width = Math.min(useWindowDimensions().width, 520);
@@ -76,7 +73,7 @@ export default function TabsLayout() {
   };
   return <View style={{ flex: 1, backgroundColor: C.shell }}>
     <Animated.View style={appStyle} aria-hidden={menuOpen} importantForAccessibility={menuOpen ? 'no-hide-descendants' : 'auto'}>
-      <Tabs tabBar={props => <TabBar {...props} menuOpen={menuOpen} onProfile={openMenu} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>
+      <Tabs tabBar={props => wide ? null : <TabBar {...props} menuOpen={menuOpen} onProfile={openMenu} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>
         <Tabs.Screen name="index" options={{ title: 'Головна' }} />
         <Tabs.Screen name="search" options={{ title: 'Пошук' }} />
         <Tabs.Screen name="requests" options={{ title: 'Мої заявки' }} />

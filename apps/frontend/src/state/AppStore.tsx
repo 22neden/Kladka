@@ -173,7 +173,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   async function saveSettings(settings: AccountSettings) {
     const phone = settings.phone.trim();
     if (phone && !/^\+?[0-9 ()-]{7,24}$/.test(phone)) throw new Error('Перевірте номер телефону (7–24 символи).');
-    const clean = { phone, newsletter_opt_in: settings.newsletter_opt_in };
+    const clean = { phone, newsletter_opt_in: settings.newsletter_opt_in, email_notifications: settings.email_notifications !== false };
     if (hasBackend) await api('/api/settings', { method: 'PATCH', body: clean });
     received.current = '';
     setState(s => ({ ...s, settings: clean }));

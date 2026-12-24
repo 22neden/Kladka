@@ -16,7 +16,7 @@ async function main(){
  await mongoose.connect(c.uri);await Promise.all(Object.values(models).map(m=>m.init()));
  const {people,listings}=await seed(c);
  // Код із листа показуємо тут: справжніх листів демо не надсилає.
- const sendMail=async(to,code,kind)=>console.log(kind==='pending'?`[лист] ${to}: на перевірці ${code}`:`[лист] ${to}: код ${code}`);
+ const sendMail=async(to,code,kind)=>console.log(typeof code!=='string'?`[лист] ${to}: ${kind}, «${code.title}»`:kind==='pending'?`[лист] ${to}: на перевірці ${code}`:`[лист] ${to}: код ${code}`);
  const server=createApp(c,sendMail).listen(port,'0.0.0.0');
  await new Promise((ready,failed)=>{server.once('listening',ready);server.once('error',failed);});
  console.log(`

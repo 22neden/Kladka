@@ -145,7 +145,7 @@ function listingCard(l,index){
   images.length?h('div',{class:'photos'},images.map((src,i)=>h('button',{type:'button',onclick:()=>lightbox(images,i),'aria-label':`Фото ${i+1} з ${images.length}`},h('img',{src,alt:'',loading:'lazy'})))):null,
   h('p',{class:'body'},l.description),
   l.work_items?.length?h('ul',{class:'works'},l.work_items.map(work=>h('li',null,work))):null,
-  h('dl',{class:'facts'},fact('Ціна',price(l)),fact('Назва бригади чи компанії',l.team_name),fact('Коли потрібно',urgencies[l.urgency]),fact('Фото',images.length?'':'немає'),fact('Автор',person(l.author)),fact('Пояснення для автора',l.moderation_note)),
+  h('dl',{class:'facts'},fact('Ціна',price(l)),fact('Назва бригади чи компанії',l.team_name),fact('Коли потрібно',urgencies[l.urgency]),fact('Бажана дата',l.needed_by?.split('-').reverse().join('.')),fact('Фото',images.length?'':'немає'),fact('Автор',person(l.author)),fact('Пояснення для автора',l.moderation_note)),
   h('footer',{class:'row'},
    l.moderation_status!=='approved'?button('Схвалити',()=>act(index,'Оголошення опубліковано.',setListing(l,'approved'),setListing(l,l.moderation_status,l.moderation_note)),'primary'):null,
    l.moderation_status!=='rejected'?button(l.moderation_status==='approved'?'Зняти з публікації…':'Відхилити…',()=>rejectListing(l,index),'danger'):null,
@@ -156,18 +156,24 @@ async function banUser(id,name,index){
  const reason=await ask({title:`Заблокувати: ${name}?`,text:'Людина не зможе увійти, а її оголошення зникнуть з пошуку. Листування й замовлення збережуться. Розблокувати можна будь-коли.',label:'Причина (її бачать лише адміністратори)',confirm:'Заблокувати',danger:true,required:true});
  if(reason!==null)await act(index,'Користувача заблоковано.',()=>api('users/'+encodeURIComponent(id),'PATCH',{banned:true,reason}),()=>api('users/'+encodeURIComponent(id),'PATCH',{banned:false}));
 }
+async function trustUser(u,name,index){
+ const note=await ask({title:`Позначити перевіреним: ${name}?`,text:'Біля профілю з’явиться «Перевірена бригада» або «Перевірений майстер». Спершу поговоріть із людиною телефоном і перегляньте фото її робіт.',label:'Що перевірили (бачать лише адміністратори)',confirm:'Позначити',required:true,
+  examples:['Поговорили телефоном, фото об’єктів справжні.','Поговорили телефоном, попередній замовник підтвердив роботу.']});
+ if(note!==null)await act(index,'Позначку додано.',setTrust(u,true,note),setTrust(u,false));
+}
+const setTrust=(u,trusted,note='')=>()=>api(`users/${encodeURIComponent(u.id)}/trust`,'PATCH',{trusted,note});
 const roleOf=p=>p.role!=='professional'?'Замовник':p.provider_type==='team'?'Бригада'+(p.team_size?`, ${p.team_size} ${plural(p.team_size,'людина','людини','людей')}`:''):'Майстер';
 const cell=(label,...children)=>h('td',{'data-label':label},children);
 function userRow(u,index){
  const name=u.profile.name||u.email;
  return h('tr',{id:'item-'+index,tabindex:-1},
-  cell('Користувач',h('strong',null,name),h('span',{class:'quiet block'},u.email),h('span',{class:'pills'},u.admin?pill('Адміністратор','good'):null,u.banned_at?pill('Заблоковано','bad'):null,u.verified?null:pill('Email не підтверджено','wait')),u.banned_at&&u.ban_reason?h('span',{class:'quiet block'},`Причина: ${u.ban_reason}`):null),
+  cell('Користувач',h('strong',null,name),h('span',{class:'quiet block'},u.email),h('span',{class:'pills'},u.admin?pill('Адміністратор','good'):null,u.trusted_at?pill('Перевірено','good'):null,u.banned_at?pill('Заблоковано','bad'):null,u.verified?null:pill('Email не підтверджено','wait')),u.banned_at&&u.ban_reason?h('span',{class:'quiet block'},`Причина: ${u.ban_reason}`):null),
   cell('Роль',roleOf(u.profile),u.profile.city?h('span',{class:'quiet block'},u.profile.city):null),
   cell('Рейтинг',u.stats.reviews?`${u.stats.rating.toLocaleString('uk-UA')} з 5 (${number(u.stats.reviews)})`:h('span',{class:'quiet'},'немає')),
   cell('Оголошення',u.listings?link('listings',{status:'all',owner:u.id},number(u.listings)):'0'),
   cell('Скарги',u.reports?h('strong',null,number(u.reports)):'0'),
   cell('Реєстрація',when(u.created_at)),
-  cell('',u.admin?null:u.banned_at?button('Розблокувати',()=>act(index,'Користувача розблоковано.',()=>api('users/'+encodeURIComponent(u.id),'PATCH',{banned:false}))):button('Заблокувати…',()=>banUser(u.id,name,index),'danger')));
+  cell('',u.trusted_at?button('Зняти позначку',()=>act(index,'Позначку знято.',setTrust(u,false))):u.profile.role==='professional'&&u.verified&&!u.banned_at?button('Перевірено…',()=>trustUser(u,name,index)):null,u.admin?null:u.banned_at?button('Розблокувати',()=>act(index,'Користувача розблоковано.',()=>api('users/'+encodeURIComponent(u.id),'PATCH',{banned:false}))):button('Заблокувати…',()=>banUser(u.id,name,index),'danger')));
 }
 const table=(label,head,rows)=>h('div',{class:'card table'},h('table',{'aria-label':label},h('thead',null,h('tr',null,head.map(title=>h('th',{scope:'col'},title)))),h('tbody',null,rows)));
 
@@ -191,7 +197,7 @@ function reviewCard(r,index){
   h('footer',{class:'row'},shown?button('Приховати…',async()=>{const note=await ask({title:'Приховати відгук?',text:'Його не буде видно в профілі, а рейтинг перерахується без нього. Показати знову можна будь-коли.',label:'Причина (лише для журналу)',confirm:'Приховати',danger:true});if(note!==null)await act(index,'Відгук приховано.',patch('hidden',note),patch('published'));},'danger')
    :button('Показати знову',()=>act(index,'Відгук знову видно всім.',patch('published')),'primary')));
 }
-const auditNames={login:'Вхід в адмінпанель','listing.approved':'Оголошення схвалено','listing.rejected':'Оголошення відхилено','listing.pending':'Оголошення повернуто на перевірку','user.banned':'Користувача заблоковано','user.unbanned':'Користувача розблоковано','report.resolved':'Скаргу закрито','report.open':'Скаргу відкрито знову','review.hidden':'Відгук приховано','review.published':'Відгук показано'};
+const auditNames={login:'Вхід в адмінпанель','listing.approved':'Оголошення схвалено','listing.rejected':'Оголошення відхилено','listing.pending':'Оголошення повернуто на перевірку','user.banned':'Користувача заблоковано','user.unbanned':'Користувача розблоковано','user.trusted':'Позначку «Перевірено» додано','user.untrusted':'Позначку «Перевірено» знято','report.resolved':'Скаргу закрито','report.open':'Скаргу відкрито знову','review.hidden':'Відгук приховано','review.published':'Відгук показано'};
 
 let asTable=false;
 function overview({counts:c,daily,moderation}){
@@ -235,7 +241,7 @@ const sections={
   pager('listings',p,data.total),
  ]},
  users:{title:'Користувачі',load:p=>api('users'+query(p)),view:(data,p)=>[
-  filters('users',p,[{key:'filter',label:'Хто',fallback:'all',options:[['all','Усі'],['professional','Майстри'],['customer','Замовники'],['banned','Заблоковані'],['unverified','Без підтвердження']]}],'Ім’я, email або місто'),
+  filters('users',p,[{key:'filter',label:'Хто',fallback:'all',options:[['all','Усі'],['professional','Майстри'],['trusted','Перевірені'],['customer','Замовники'],['banned','Заблоковані'],['unverified','Без підтвердження']]}],'Ім’я, email або місто'),
   data.total?table('Користувачі',['Користувач','Роль','Рейтинг','Оголошення','Скарги','Реєстрація',''],data.items.map(userRow)):empty('Нікого не знайдено','Змініть фільтр або запит.'),
   pager('users',p,data.total),
  ]},

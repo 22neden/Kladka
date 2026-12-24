@@ -67,7 +67,7 @@ test(real?'platform on real MongoDB':'platform on the in-memory repository',{tim
   const cache=async file=>(await request(app).get('/'+file).expect(200)).headers['cache-control'];
   const needed={script:/^_expo\/static\/js\/web\/.*\.js$/,font:/^assets\/.*\/Manrope_400Regular\.[0-9a-f]{32}\.ttf$/,retina:/^assets\/.*@2x\.png$/};
   for(const [what,pattern] of Object.entries(needed)){const name=files.find(file=>pattern.test(file));assert.ok(name,`у apps/backend/public немає файлу: ${what}`);assert.match(await cache(name),/immutable/,name);}
-  assert.equal(await cache('video/kladka-hero-iso-poster.jpg'),'public, max-age=86400');
+  assert.equal(await cache('icons/icon-180.png'),'public, max-age=86400');
   for(const name of ['','index.html','manifest.json','requests','listing/3f2a9c1b-0000-4000-8000-000000000001'])assert.equal(await cache(name),'no-store',name);
   for(const name of ['assets/missing.ttf','_expo/static/js/web/old-chunk.js'])await request(app).get('/'+name).set('Accept','*/*').expect(404);
  });

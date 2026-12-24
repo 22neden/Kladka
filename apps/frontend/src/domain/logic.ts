@@ -26,6 +26,8 @@ export const yearsLabel = (n: number) => `${n} ${plural(n, 'рік', 'роки',
 /** Who does the work: a single master or a team with its size. */
 export const providerLabel = (p: Pick<Profile, 'provider_type' | 'team_size'>) =>
   p.provider_type !== 'team' ? 'Майстер' : 'Бригада' + (p.team_size ? `, ${p.team_size} ${plural(p.team_size, 'людина', 'людини', 'людей')}` : '');
+/** Empty until an administrator has checked the person. */
+export const trustLabel = (p: Pick<Profile, 'provider_type' | 'trusted'>) => !p.trusted ? '' : p.provider_type === 'team' ? 'Перевірена бригада' : 'Перевірений майстер';
 export function shortDate(value: string) {
   return new Date(value).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' });
 }

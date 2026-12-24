@@ -78,9 +78,10 @@ async function main() {
       await customer.getByRole('checkbox').nth(1).click(); await customer.getByTestId('works-submit').click();
       await customer.getByLabel('Опис робіт').fill('Фартух на кухні, чотири квадратні метри. Плитка куплена, стіна рівна.');
       await customer.getByLabel('Місто', { exact: true }).fill('Рівне'); await customer.getByLabel('Ціна', { exact: true }).fill('4000');
+      await customer.getByRole('button', { name: /^Бажана дата/ }).click(); await customer.press('Наступний місяць'); await customer.getByRole('button', { name: /^15\./ }).click();
       await customer.getByTestId('save-listing').click(); await customer.waitForURL(/\/listing\//);
       listing = customer.url().split('/').pop();
-      await customer.getByText(/на перевірці/i).first().waitFor();
+      await customer.getByText(/на перевірці/i).first().waitFor(); await customer.getByText(/Має бути готово: до 15\./).waitFor();
       assert.equal((await customer.api('/api/workspace?scope=own')).listings.find(l => l.id === listing).moderation_status, 'pending');
     });
     await step('Адміністратор входить за кодом і схвалює заявку', async () => {
@@ -101,6 +102,7 @@ async function main() {
       await master.getByRole('button', { name: new RegExp(TITLE) }).first().click(); await master.waitForURL(new RegExp(listing));
       await master.getByLabel('Ваша ціна').fill('3800'); await master.getByLabel('Повідомлення замовнику').fill('Зроблю за день.');
       await master.press('Надіслати пропозицію'); await master.getByRole('button', { name: 'Оновити пропозицію' }).waitFor();
+      await until(() => log.includes(`${MAIL}: offer, «${TITLE}»`), 'лист замовнику про пропозицію');
     });
     await step('Замовлення: прийняти, почати, завершити, оцінити', async () => {
       await customer.goto(`${BASE}/listing/${listing}`); await customer.press('Прийняти');

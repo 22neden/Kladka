@@ -8,7 +8,7 @@ import { C, categoryTitle } from '../../theme';
 import { InviteModal } from '../../components/Orders';
 import { Moderation } from '../../components/Moderation';
 import { ReviewList } from '../../components/Reviews';
-import { Avatar, Button, Empty, Header, ListingCard, Notice, Page, Pill, Rating, RoundButton, Row, T } from '../../components/UI';
+import { Avatar, Button, Empty, Header, ListingCard, Notice, Page, Pill, Rating, RoundButton, Row, T, Trusted } from '../../components/UI';
 import { plural, providerLabel, yearsLabel } from '../../domain/logic';
 
 const SectionTitle = ({ children }: { children: string }) => <T accessibilityRole="header" weight="bold" style={{ fontSize: 20, lineHeight: 27, marginTop: 8 }}>{children}</T>;
@@ -38,9 +38,11 @@ export default function MemberProfile() {
             <T accessibilityRole="header" weight="display" style={{ fontSize: 22, lineHeight: 29 }}>{person.name}</T>
             <T style={{ color: C.muted, fontSize: 13 }}>{professional ? providerLabel(person) : 'Замовник'} · {person.city || 'місто не вказане'}</T>
             <Rating person={person} size={14} full />
+            <Trusted person={person} />
           </View>
         </Row>
         {professional ? <Pill lime={person.availability !== 'busy'}>{person.availability === 'busy' ? 'Зараз зайнятий' : 'Відкритий до замовлень'}</Pill> : null}
+        {person.trusted ? <T style={{ fontSize: 12, lineHeight: 18, color: C.muted }}>Адміністратор Kladka.UA поспілкувався з виконавцем і переглянув приклади його робіт. Це не гарантія якості: погоджуйте ціну й терміни до початку.</T> : null}
         {facts.map(fact => <T key={fact} style={{ fontSize: 13, lineHeight: 19, color: C.body }}>{fact}</T>)}
         {professional && person.specialties?.length ? <Row style={{ flexWrap: 'wrap', gap: 7 }}>{person.specialties.map(s => <View key={s} style={{ backgroundColor: C.raised, borderRadius: 10, paddingHorizontal: 11, paddingVertical: 6 }}><T weight="medium" style={{ fontSize: 12, lineHeight: 17 }}>{categoryTitle(s)}</T></View>)}</Row> : null}
         <T selectable style={{ color: C.muted, lineHeight: 22 }}>{person.bio || 'Користувач ще не додав опис.'}</T>
