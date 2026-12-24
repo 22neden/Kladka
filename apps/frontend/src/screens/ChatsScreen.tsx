@@ -215,7 +215,7 @@ function ChatView({ id, navigate, onBack }: ChatProps) {
 
   return <Page bottom><Header title={other?.name || 'Учасник'} onBack={onBack} right={<RoundButton icon="more-horizontal" label="Дії з користувачем" onPress={() => setModeration(true)} />} />
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-      {listing ? <Pressable accessibilityRole="button" accessibilityLabel="Відкрити оголошення" onPress={() => navigate({ name: 'listing', id: listing.id })} style={{ paddingHorizontal: 22, paddingVertical: 12, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line }}><Row style={{ gap: 10 }}><Icon name="layers" size={16} color={C.accent} /><T numberOfLines={1} style={{ fontSize: 12, flex: 1 }}>{listing.title}</T><Icon name="arrow-up-right" size={15} color={C.muted} /></Row></Pressable> : null}
+      {listing ? <Pressable accessibilityRole="button" accessibilityLabel="Відкрити оголошення" onPress={() => navigate({ name: 'listing', id: listing.id })} style={{ paddingHorizontal: 22, paddingVertical: 12, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line }}><Row style={{ gap: 10 }}><Icon name="clipboard" size={16} color={C.accent} /><T numberOfLines={1} style={{ fontSize: 12, flex: 1 }}>{listing.title}</T><Icon name="arrow-up-right" size={15} color={C.muted} /></Row></Pressable> : null}
       <View style={{ flex: 1 }}>
         <ScrollView
           ref={scroll}

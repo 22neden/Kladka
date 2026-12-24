@@ -47,15 +47,14 @@ export function EditProfileScreen({ onBack }: { onBack: () => void }) {
     <Button title="Зберегти профіль" icon="check" busy={busy} onPress={() => { void save(); }} />
   </ScrollView></KeyboardAvoidingView></Page>;
 }
-export function SavedListingsScreen({ kind, onBack, navigate }: { kind: 'mine' | 'favorites'; onBack: () => void; navigate: (route: Route) => void }) {
+export function MyListingsScreen({ onBack, navigate }: { onBack: () => void; navigate: (route: Route) => void }) {
   const store = useStore();
-  const mine = kind === 'mine';
   const [status, setStatus] = useState<'all' | 'active' | 'hidden' | 'closed'>('all');
-  const listings = store.listings.filter(l => !store.blocked.includes(l.owner_id) && (mine ? l.owner_id === store.profile.id && (status === 'all' || l.status === status) : store.favorites.includes(l.id)));
-  return <Page><Header title={mine ? 'Мої оголошення' : 'Обране'} onBack={onBack} /><ScrollView contentContainerStyle={{ padding: 22, paddingBottom: 35 }}>
-    <T style={{ color: C.muted, marginBottom: 22 }}>{mine ? 'Усі ваші послуги та заявки. Відкрийте оголошення, щоб змінити його або завершити.' : 'Повертайтеся до майстрів і проєктів, які вас зацікавили.'}</T>
-    {mine ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 18 }} contentContainerStyle={{ gap: 8 }}>{([{ id: 'all', text: 'Усі' }, { id: 'active', text: 'Активні' }, { id: 'hidden', text: 'Приховані' }, { id: 'closed', text: 'Завершені' }] as const).map(s => <Chip key={s.id} title={s.text} active={status === s.id} onPress={() => setStatus(s.id)} />)}</ScrollView> : null}
-    {listings.length ? listings.map(l => <ListingCard key={l.id} listing={l} onPress={() => navigate({ name: 'listing', id: l.id })} />) : <Empty title={mine ? (status === 'all' ? 'Почнімо з першого оголошення' : 'У цій категорії поки порожньо') : 'Збережіть щось особливе'} body={mine ? 'Розкажіть про свої послуги або опублікуйте завдання для майстра.' : 'Натисніть сердечко на картці послуги або заявки.'} icon={mine ? 'layers' : 'heart'} action={mine ? <Button title="Створити оголошення" icon="plus" onPress={() => navigate({ name: 'edit' })} /> : undefined} />}
+  const listings = store.listings.filter(l => l.owner_id === store.profile.id && (status === 'all' || l.status === status));
+  return <Page><Header title="Мої оголошення" onBack={onBack} /><ScrollView contentContainerStyle={{ padding: 22, paddingBottom: 35 }}>
+    <T style={{ color: C.muted, marginBottom: 22 }}>Усі ваші послуги та заявки. Відкрийте оголошення, щоб змінити його або завершити.</T>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 18 }} contentContainerStyle={{ gap: 8 }}>{([{ id: 'all', text: 'Усі' }, { id: 'active', text: 'Активні' }, { id: 'hidden', text: 'Приховані' }, { id: 'closed', text: 'Завершені' }] as const).map(s => <Chip key={s.id} title={s.text} active={status === s.id} onPress={() => setStatus(s.id)} />)}</ScrollView>
+    {listings.length ? listings.map(l => <ListingCard key={l.id} listing={l} onPress={() => navigate({ name: 'listing', id: l.id })} />) : <Empty title={status === 'all' ? 'Почнімо з першого оголошення' : 'У цій категорії поки порожньо'} body="Розкажіть про свої послуги або опублікуйте завдання для майстра." icon="clipboard" action={<Button title="Створити оголошення" icon="plus" onPress={() => navigate({ name: 'edit' })} />} />}
   </ScrollView></Page>;
 }
 export function AboutScreen({ onBack }: { onBack: () => void }) {

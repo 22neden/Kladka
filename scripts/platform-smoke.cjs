@@ -53,11 +53,11 @@ async function main() {
       assert.ok(await customer.getByTestId('auth-submit').isDisabled(), 'різні паролі не приймаються');
       await customer.getByLabel('Повторіть пароль').fill(PASSWORD); await customer.getByTestId('auth-submit').click();
       await customer.getByLabel('Код із листа').fill(await code(MAIL)); await customer.getByTestId('auth-submit').click();
-      await customer.getByLabel('Пошук послуг').waitFor();
+      await customer.getByText('Рекомендовані бригади').waitFor(); await customer.getByRole('button', { name: /^Обрати місто/ }).waitFor();
     });
     await step('Пошук: слово, ціна, місто й бригади збігаються з відповіддю сервера', async () => {
       const total = async criteria => (await customer.api('/api/search', { limit: 1, ...criteria })).total;
-      await customer.getByLabel('Пошук послуг').fill('плитка');
+      await customer.getByLabel('Що шукаєте?').fill('плитка'); await customer.getByLabel('Що шукаєте?').press('Enter'); await customer.getByLabel('Пошук послуг').waitFor();
       await customer.getByLabel('Фільтри').click(); await customer.getByLabel('Ціна до').fill('900');
       const cheap = await total({ kind: 'service', query: 'плитка', max: 900 });
       await customer.getByRole('button', { name: new RegExp(`^Показати ${cheap} результат`) }).click();
@@ -94,6 +94,7 @@ async function main() {
     await step('Майстер знаходить заявку та надсилає ціну', async () => {
       await master.goto(BASE); await master.press('Вхід');
       await master.getByTestId('auth-email').fill('master@example.com'); await master.getByTestId('auth-password').fill(PASSWORD); await master.getByTestId('auth-submit').click();
+      await master.getByRole('button', { name: /^Знайти\s+роботу/ }).click();
       // «Заявки» є і внизу екрана (власні), і в каталозі. Потрібні ті, що в каталозі.
       await master.getByRole('tablist').filter({ hasText: 'Майстри та бригади' }).getByRole('tab', { name: 'Заявки' }).click();
       await master.getByLabel('Пошук заявок').fill('плитка на кухні');

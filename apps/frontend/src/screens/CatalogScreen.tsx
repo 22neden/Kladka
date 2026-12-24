@@ -55,21 +55,23 @@ export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }
   const [showTop, setShowTop] = useState(false);
   const [pulling, setPulling] = useState(false);
   // Після вибору показуємо саме результати. `wait`: аркуш, закриваючись, повертає фокус на свою кнопку і прокрутив би список назад.
-  const [jump, setJump] = useState({ n: 0, wait: 0 });
+  const [jump, setJump] = useState({ n: 0, wait: 0, top: false });
   const listRef = useRef<FlatList<Listing | Master>>(null);
   const resultsTop = useRef(0);
+
+  const showResults = (wait: number, top = false) => setJump(({ n }) => ({ n: n + 1, wait, top }));
 
   // Пошук, відкритий з іншого екрана: «Показати всі» на сторінці заявки чи майстра.
   const wanted = useWantedSearch();
   const [seen, setSeen] = useState(memory.seen);
   if (wanted && wanted.n !== seen) {
     setSeen(wanted.n);
-    open(wanted.kind, { category: wanted.category, city: wanted.city });
+    open(wanted.kind, wanted);
   }
   useEffect(() => { Object.assign(memory, { user, kind, filters, other, seen }); }, [user, kind, filters, other, seen]);
   useEffect(() => {
     if (!jump.n) return;
-    const timer = setTimeout(() => listRef.current?.scrollToOffset({ offset: Math.max(0, resultsTop.current - 14), animated: true }), jump.wait);
+    const timer = setTimeout(() => listRef.current?.scrollToOffset({ offset: jump.top ? 0 : Math.max(0, resultsTop.current - 14), animated: true }), jump.wait);
     return () => clearTimeout(timer);
   }, [jump]);
 
@@ -92,13 +94,12 @@ export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }
   const counts = result?.facets.category;
 
   const patch = (changes: Partial<Filters>) => setFilters(f => ({ ...f, ...changes }));
-  const showResults = (wait: number) => setJump(({ n }) => ({ n: n + 1, wait }));
   // Перелік робіт залежить від виду робіт, тож зміна категорії скидає відмічені роботи.
   const setCategory = (next: Filters['category'], work?: string) => patch({ category: next, workItems: work ? [work] : [] });
   const reset = () => setFilters({ ...emptyFilters });
   const create = (next: 'service' | 'request') => navigate({ name: 'edit', kind: next });
-  function open(next: SearchKind, { category: wantedCategory, city }: { category?: Filters['category']; city?: string }) {
-    setKind(next); setFilters({ ...emptyFilters, category: wantedCategory ?? 'all', city: city ?? '' }); showResults(150);
+  function open(next: SearchKind, { category: wantedCategory, city, query: words, provider, browse }: { category?: Filters['category']; city?: string; query?: string; provider?: Filters['provider']; browse?: boolean }) {
+    setKind(next); setFilters({ ...emptyFilters, category: wantedCategory ?? 'all', city: city ?? '', query: words ?? '', provider: provider ?? 'any' }); showResults(150, browse);
   }
   function switchKind(next: SearchKind) {
     // Що й де шукають, лишається. Ціни та критерії заявок окремі: бюджет об’єкта не порівняти з ціною за м².
@@ -171,11 +172,11 @@ export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }
         </Pressable>
       </Row>
       {filtered ? <Row style={{ gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
-        {filters.city ? <Chip title={filters.city + ' ×'} active onPress={() => patch({ city: '' })} /> : null}
-        {category ? <Chip title={category.short + ' ×'} active onPress={() => setCategory('all')} /> : null}
-        {filters.workItems.length ? <Chip title={(filters.workItems.length === 1 ? filters.workItems[0] : `Роботи: ${filters.workItems.length}`) + ' ×'} active onPress={() => patch({ workItems: [] })} /> : null}
-        {typed ? <Chip title={`«${typed}» ×`} active onPress={() => patch({ query: '' })} /> : null}
-        {chips.map(chip => <Chip key={chip.id} title={chip.title + ' ×'} active onPress={() => patch(chip.remove)} />)}
+        {filters.city ? <Chip title={filters.city} removable active onPress={() => patch({ city: '' })} /> : null}
+        {category ? <Chip title={category.short} removable active onPress={() => setCategory('all')} /> : null}
+        {filters.workItems.length ? <Chip title={filters.workItems.length === 1 ? filters.workItems[0] : `Роботи: ${filters.workItems.length}`} removable active onPress={() => patch({ workItems: [] })} /> : null}
+        {typed ? <Chip title={`«${typed}»`} removable active onPress={() => patch({ query: '' })} /> : null}
+        {chips.map(chip => <Chip key={chip.id} title={chip.title} removable active onPress={() => patch(chip.remove)} />)}
         <Chip title="Скинути все" icon="x" onPress={reset} />
       </Row> : null}
       {result?.anyWord && rows.length ? <Notice>Усіх слів запиту разом ніде немає. Показуємо те, де є хоча б одне з них.</Notice> : null}
@@ -244,7 +245,7 @@ export function CatalogScreen({ navigate }: { navigate: (route: Route) => void }
   </Page>;
 }
 
-function CitySheet({ open, onClose, criteria, onChange }: { open: boolean; onClose: () => void; criteria: ReturnType<typeof toCriteria>; onChange: (city: string) => void }) {
+export function CitySheet({ open, onClose, criteria, onChange }: { open: boolean; onClose: () => void; criteria: ReturnType<typeof toCriteria>; onChange: (city: string) => void }) {
   const counted = useCounts(open ? criteria : null, ['city']);
   return <ChoiceModal title="Де шукаємо?" open={open} onClose={onClose} fill><LocationPicker value={criteria.city} cities={counted?.facets.city} onChange={onChange} /></ChoiceModal>;
 }

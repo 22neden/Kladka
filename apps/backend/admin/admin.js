@@ -20,14 +20,15 @@ function h(tag,props,...children){
  el.append(...children.flat(Infinity).filter(x=>x!==undefined&&x!==null&&x!==false&&x!=='').map(x=>x instanceof Node?x:String(x)));
  return el;
 }
+// Контури з apps/frontend/src/icons.ts; збіг перевіряє apps/frontend/tests/icons.test.ts.
 const shapes={
- overview:'M18 20V10M12 20V4M6 20v-6',
- listings:'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
- users:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
- reports:'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7',
- reviews:'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z',
- audit:'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M12 6v6l4 2',
- exit:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+ overview:'M5 20v-7M12 20V4M19 20V9',
+ listings:'M8.5 5h-2a1 1 0 0 0-1 1v13.25a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9.5 3.75h5a1 1 0 0 1 1 1v1.5h-7v-1.5a1 1 0 0 1 1-1zM9 11h6M9 15h4',
+ users:'M9 5a3.25 3.25 0 1 0 0 6.5A3.25 3.25 0 0 0 9 5zM2.75 19c.5-3.1 3-5 6.25-5s5.75 1.9 6.25 5M15.5 5.25a3.25 3.25 0 0 1 0 6M17.25 14.25c2.1.6 3.55 2.25 4 4.75',
+ reports:'M6 20.5V4.5M6 5c4-2 7 2 12 0v8.5c-5 2-8-2-12 0',
+ reviews:'M12 3.75l2.55 5.2 5.7.8-4.15 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.15-4 5.7-.8z',
+ audit:'M12 3.75a8.25 8.25 0 1 0 0 16.5 8.25 8.25 0 0 0 0-16.5zM12 7.5V12l3 2',
+ exit:'M10 4.25H6a1 1 0 0 0-1 1v13.5a1 1 0 0 0 1 1h4M9.75 12h10M15.75 8l4 4-4 4',
 };
 function icon(name){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');

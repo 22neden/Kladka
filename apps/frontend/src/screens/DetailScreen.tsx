@@ -55,7 +55,7 @@ export function DetailScreen({ id, onBack, navigate }: { id: string; onBack: () 
   if (listing) return <Detail listing={listing} onBack={onBack} navigate={navigate} />;
   return <Page><Header title="Оголошення" onBack={onBack} />{status === 'loading' ? <View style={{ paddingVertical: 80 }}><ActivityIndicator color={C.accent} /></View>
     : status === 'error' ? <Empty icon="wifi-off" title="Не вдалося завантажити" body={error} action={<Button title="Спробувати ще раз" icon="refresh-cw" onPress={retry} />} />
-    : <Empty title="Оголошення недоступне" body="Його могли видалити, приховати або змінити доступ." action={<Button title="До пошуку" icon="search" onPress={() => navigate({ name: 'tabs' })} />} />}</Page>;
+    : <Empty title="Оголошення недоступне" body="Його могли видалити, приховати або змінити доступ." action={<Button title="До пошуку" icon="search" onPress={() => navigate({ name: 'search', kind: 'service', browse: true })} />} />}</Page>;
 }
 
 function Detail({ listing, onBack, navigate }: { listing: Listing; onBack: () => void; navigate: (route: Route) => void }) {
@@ -158,7 +158,7 @@ function Detail({ listing, onBack, navigate }: { listing: Listing; onBack: () =>
     </ScrollView>
     <Row style={{ paddingHorizontal: SIDE, paddingVertical: 14, gap: 12, borderTopWidth: 1, borderTopColor: C.line }}>
       {!owner ? <RoundButton icon="heart" label={favorite ? 'Прибрати з обраного' : 'Додати в обране'} active={favorite} onPress={() => run(() => store.toggleFavorite(id))} /> : null}
-      <Button style={{ flex: 1 }} title={owner ? 'Редагувати' : blocked ? 'Користувача заблоковано' : !canContact ? 'Оголошення неактивне' : orderProvider ? 'Написати замовнику' : request ? 'Поставити питання замовнику' : 'Написати майстру'} icon={owner ? 'edit-2' : 'message-circle'} disabled={busy || (!owner && !canContact)} onPress={() => owner ? navigate({ name: 'edit', id }) : contact()} />
+      <Button style={{ flex: 1 }} title={owner ? 'Редагувати' : blocked ? 'Користувача заблоковано' : !canContact ? 'Оголошення неактивне' : orderProvider ? 'Написати замовнику' : request ? 'Поставити питання замовнику' : 'Написати майстру'} icon={owner ? 'edit' : 'message-circle'} disabled={busy || (!owner && !canContact)} onPress={() => owner ? navigate({ name: 'edit', id }) : contact()} />
     </Row>
     <Moderation open={moderation} onClose={() => setModeration(false)} userId={listing.owner_id} listingId={id} onBlocked={onBack} />
   </Page>;

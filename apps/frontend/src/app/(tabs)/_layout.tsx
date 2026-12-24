@@ -10,8 +10,8 @@ import { otherParticipant } from '../../domain/logic';
 import { ProfileMenu } from '../../components/ProfileMenu';
 import type { Route } from '../../domain/types';
 const items: { name: string; label: string; icon: IconName; test: string }[] = [
-  { name: 'index', label: 'Пошук', icon: 'compass', test: 'catalog' },
-  { name: 'requests', label: 'Заявки', icon: 'layers', test: 'requests' },
+  { name: 'index', label: 'Головна', icon: 'home', test: 'home' },
+  { name: 'requests', label: 'Мої заявки', icon: 'clipboard', test: 'requests' },
   { name: 'create', label: 'Додати', icon: 'plus', test: 'create' },
   { name: 'chats', label: 'Чати', icon: 'message-circle', test: 'chats' },
   { name: 'profile', label: 'Профіль', icon: 'user', test: 'profile' },
@@ -21,17 +21,23 @@ function TabBar({ state, menuOpen, onProfile }: TabBarProps & { menuOpen: boolea
   const store = useStore();
   const insets = useSafeAreaInsets();
   const [createOpen, setCreateOpen] = useState(false);
-  const current = menuOpen ? 'profile' : state.routes[state.index].name;
+  // Пошук відкривається з головної, «Обране» — з меню профілю: власних кнопок унизу вони не мають.
+  const route = state.routes[state.index].name;
+  const current = menuOpen || route === 'favorites' ? 'profile' : route === 'search' ? 'index' : route;
   const unread = store.messages.filter(m => {
     const conv = store.conversations.find(c => c.id === m.conversation_id);
     return conv && !store.blocked.includes(otherParticipant(conv, store.profile.id)) && m.sender_id !== store.profile.id && m.created_at > (store.readAt[m.conversation_id] || '');
   }).length;
   return <>
-    <View style={{ backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingBottom: Math.max(insets.bottom, 12), paddingTop: 10, flexDirection: 'row', alignItems: 'center' }}>
-      {items.map(t => <Pressable key={t.name} testID={'tab-' + t.test} accessibilityRole="tab" accessibilityState={{ selected: current === t.name }} accessibilityLabel={t.label} onPress={() => t.name === 'create' ? setCreateOpen(true) : t.name === 'profile' ? onProfile() : router.navigate((t.name === 'index' ? '/(tabs)' : `/(tabs)/${t.name}`) as Href)} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
-        <View style={{ height: 34, width: t.name === 'create' ? 48 : 42, backgroundColor: t.name === 'create' ? C.lime : 'transparent', borderRadius: 13, alignItems: 'center', justifyContent: 'center' }}><Icon name={t.icon} size={t.name === 'create' ? 24 : 21} color={t.name === 'create' ? C.dark : current === t.name ? C.accent : C.muted} />{t.name === 'chats' && unread ? <View style={{ position: 'absolute', right: 1, top: 0, borderRadius: 6, width: 7, height: 7, backgroundColor: C.lime }} /> : null}</View>
-        <T weight="medium" style={{ fontSize: 9, lineHeight: 14, color: current === t.name ? C.accent : C.muted }}>{t.label}</T>
-      </Pressable>)}
+    <View style={{ backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingBottom: Math.max(insets.bottom, 10), paddingTop: 8, flexDirection: 'row', alignItems: 'flex-end' }}>
+      {items.map(t => {
+        const create = t.name === 'create';
+        const on = current === t.name;
+        return <Pressable key={t.name} testID={'tab-' + t.test} accessibilityRole={create ? 'button' : 'tab'} accessibilityState={create ? undefined : { selected: on }} accessibilityLabel={t.label} onPress={() => create ? setCreateOpen(true) : t.name === 'profile' ? onProfile() : router.navigate((t.name === 'index' ? '/(tabs)' : `/(tabs)/${t.name}`) as Href)} style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: create ? 3 : 5, opacity: pressed ? 0.7 : 1 })}>
+          <View style={create ? { width: 44, height: 44, marginTop: -4, borderRadius: 22, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' } : { width: 42, height: 28, alignItems: 'center', justifyContent: 'center' }}><Icon name={t.icon} size={25} solid={on} color={create ? C.white : on ? C.accent : C.muted} />{t.name === 'chats' && unread ? <View style={{ position: 'absolute', right: 4, top: 0, borderRadius: 6, width: 9, height: 9, borderWidth: 1.5, borderColor: C.card, backgroundColor: C.lime }} /> : null}</View>
+          <T weight={on ? 'bold' : 'medium'} numberOfLines={1} style={{ fontSize: 11, lineHeight: 15, color: on ? C.accent : C.muted }}>{t.label}</T>
+        </Pressable>;
+      })}
     </View>
     <ChoiceModal title="Що хочете додати?" open={createOpen} onClose={() => setCreateOpen(false)}>
       <View style={{ gap: 16 }}><T style={{ color: C.muted, marginBottom: 8 }}>Оголошення — перший крок до спільного проєкту.</T><Button title="Пропоную будівельні послуги" icon="tool" onPress={() => { setCreateOpen(false); navigate({ name: 'edit', kind: 'service' }); }} /><Button title="Шукаю майстра / бригаду" icon="home" variant="secondary" onPress={() => { setCreateOpen(false); navigate({ name: 'edit', kind: 'request' }); }} /></View>
@@ -59,7 +65,7 @@ export default function TabsLayout() {
   }, [menuOpen]);
   const openMenu = () => { setMenuMounted(true); setMenuOpen(true); };
   // Routes inside the tabs replace the current tab, so the drawer closes; pushed screens open above it and Back returns here.
-  const menuNavigate = (route: Route) => { if (route.name === 'requests' || route.name === 'tabs') setMenuOpen(false); navigate(route); };
+  const menuNavigate = (route: Route) => { if (['requests', 'favorites', 'search', 'tabs'].includes(route.name)) setMenuOpen(false); navigate(route); };
   const appStyle = {
     flex: 1, overflow: 'hidden' as const,
     borderRadius: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 32] }),
@@ -71,8 +77,10 @@ export default function TabsLayout() {
   return <View style={{ flex: 1, backgroundColor: C.shell }}>
     <Animated.View style={appStyle} aria-hidden={menuOpen} importantForAccessibility={menuOpen ? 'no-hide-descendants' : 'auto'}>
       <Tabs tabBar={props => <TabBar {...props} menuOpen={menuOpen} onProfile={openMenu} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>
-        <Tabs.Screen name="index" options={{ title: 'Пошук' }} />
-        <Tabs.Screen name="requests" options={{ title: 'Заявки' }} />
+        <Tabs.Screen name="index" options={{ title: 'Головна' }} />
+        <Tabs.Screen name="search" options={{ title: 'Пошук' }} />
+        <Tabs.Screen name="requests" options={{ title: 'Мої заявки' }} />
+        <Tabs.Screen name="favorites" options={{ title: 'Обране' }} />
         <Tabs.Screen name="chats" options={{ title: 'Чати' }} />
         <Tabs.Screen name="profile" options={{ title: 'Профіль' }} />
       </Tabs>

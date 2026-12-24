@@ -22,7 +22,7 @@ type SectionId = 'top' | 'how' | 'benefits' | 'mobile' | 'faq';
 // Six "ticker" blocks under the hero: popular work directions with the number of work types each covers.
 const tickers = (['rough', 'electric', 'plumbing', 'tile', 'painting', 'roof'] as const).map(id => {
   const c = categories.find(cat => cat.id === id)!;
-  return { id, title: c.short, icon: c.icon as IconName, works: workItems[id]?.length ?? 0 };
+  return { id, title: c.short, icon: c.icon, works: workItems[id]?.length ?? 0 };
 });
 
 const faq: [string, string][] = [
@@ -141,7 +141,7 @@ export function Landing({ form, formTitle, formSubtitle, onRegister, onLogin }: 
               <Button title="Застосунок на телефоні" icon="smartphone" variant="secondary" onPress={() => go('mobile')} style={{ paddingHorizontal: 22 }} />
             </Row>
             <Row style={{ gap: 18, flexWrap: 'wrap', marginTop: 4 }}>
-              {[['shield', 'Модерація оголошень'], ['message-circle', 'Чат без посередників'], ['gift', 'Безкоштовно']].map(([icon, text]) => <Row key={text} style={{ gap: 7 }}><Icon name={icon as IconName} size={15} color={C.accent} /><T style={{ fontSize: 13, color: C.muted }}>{text}</T></Row>)}
+              {([['shield', 'Модерація оголошень'], ['message-circle', 'Чат без посередників'], ['gift', 'Безкоштовно']] as const).map(([icon, text]) => <Row key={text} style={{ gap: 7 }}><Icon name={icon} size={15} color={C.accent} /><T style={{ fontSize: 13, color: C.muted }}>{text}</T></Row>)}
             </Row>
           </View>
           <View nativeID="auth" style={{ width: wide ? 440 : '100%', maxWidth: 520, alignSelf: 'center', position: 'relative' }}>
@@ -247,7 +247,7 @@ export function Landing({ form, formTitle, formSubtitle, onRegister, onLogin }: 
         <View style={[inner, { paddingVertical: wide ? 96 : 64, gap: 32 }]}>
           <View style={{ maxWidth: 640 }}><Eyebrow>ЧОМУ KLADKA.UA</Eyebrow><T weight="display" style={h2}>Будуємо зв’язки, а не бар’єри.</T></View>
           <View style={cols}>
-            {([['feather', 'Простота', 'Зрозумілі кроки від першої заявки до завершеного замовлення — без зайвих форм.'], ['lock', 'Надійність', 'Модерація, скарги, блокування й захищений вхід за кодом із пошти.'], ['trending-up', 'Розвиток', 'Kladka.UA росте разом зі спільнотою: пишіть, чого вам бракує, — це впливає на наступні оновлення.']] as const).map(([icon, title, body], i) =>
+            {([['sparkle', 'Простота', 'Зрозумілі кроки від першої заявки до завершеного замовлення — без зайвих форм.'], ['lock', 'Надійність', 'Модерація, скарги, блокування й захищений вхід за кодом із пошти.'], ['trending-up', 'Розвиток', 'Kladka.UA росте разом зі спільнотою: пишіть, чого вам бракує, — це впливає на наступні оновлення.']] as const).map(([icon, title, body], i) =>
               <View key={title} style={[colItem(3), { borderRadius: 26, padding: 28, gap: 14, backgroundColor: i === 1 ? C.accentSoft : C.bg, borderWidth: 1, borderColor: i === 1 ? C.accentLine : C.line }]}><Icon name={icon} size={26} color={C.accent} /><T weight="display" style={{ fontSize: 24 }}>{title}</T><T style={{ color: C.muted, lineHeight: 24 }}>{body}</T></View>)}
           </View>
         </View>

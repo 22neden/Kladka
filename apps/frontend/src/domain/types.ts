@@ -123,4 +123,5 @@ export type Route =
   | { name: 'settings' }
   /** `request` — the own request this master is being chosen for. */
   | { name: 'publicProfile'; id: string; request?: string }
-  | { name: 'search'; kind: ListingKind | 'master'; category?: CategoryId; city?: string };
+  /** `browse` opens the search from its top, otherwise it scrolls to the results. */
+  | { name: 'search'; kind: ListingKind | 'master'; category?: CategoryId; city?: string; query?: string; provider?: ProviderType; browse?: boolean };

@@ -14,7 +14,7 @@ const ratingWords = ['', 'Погано', 'Нижче очікувань', 'Но�
 function Stars({ value, onChange }: { value: number; onChange: (value: number) => void }) {
   return <View accessibilityRole="radiogroup" accessibilityLabel="Оцінка" style={{ flexDirection: 'row', gap: 6 }}>
     {[1, 2, 3, 4, 5].map(n => <Pressable key={n} accessibilityRole="radio" accessibilityLabel={`${n} з 5, ${ratingWords[n]}`} accessibilityState={{ checked: value === n }} aria-checked={value === n} onPress={() => onChange(n)} style={({ pressed }) => ({ width: 50, height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: n <= value ? C.accentSoft : C.raised, opacity: pressed ? 0.7 : 1 })}>
-      <T style={{ fontSize: 27, lineHeight: 33, color: n <= value ? C.accent : C.placeholder }}>{n <= value ? '★' : '☆'}</T>
+      <Icon name="star" size={28} solid={n <= value} color={n <= value ? C.accent : C.placeholder} />
     </Pressable>)}
   </View>;
 }
@@ -108,7 +108,7 @@ export function InviteModal({ master, requestId, open, onClose, navigate }: { ma
       <Field label="Повідомлення" accessibilityLabel="Повідомлення майстру" value={text} onChangeText={setEdited} multiline maxLength={1000} />
       {error ? <T accessibilityRole="alert" style={{ color: C.danger, marginBottom: 12 }}>{error}</T> : null}
       <Button title="Надіслати запрошення" icon="send" busy={busy} disabled={!text.trim()} onPress={() => { void send(); }} />
-    </> : <Empty icon="layers" title={waiting ? 'Заявка ще на перевірці' : 'Спершу потрібна заявка'} body={waiting ? 'Запросити майстра можна буде, щойно заявку схвалять.' : 'Опишіть роботи один раз. Після перевірки зможете запрошувати майстрів і порівнювати їхні ціни.'}
+    </> : <Empty icon="clipboard" title={waiting ? 'Заявка ще на перевірці' : 'Спершу потрібна заявка'} body={waiting ? 'Запросити майстра можна буде, щойно заявку схвалять.' : 'Опишіть роботи один раз. Після перевірки зможете запрошувати майстрів і порівнювати їхні ціни.'}
       action={waiting ? undefined : <Row><Button title="Створити заявку" icon="plus" onPress={() => { onClose(); navigate({ name: 'edit', kind: 'request' }); }} /></Row>} />}
   </ChoiceModal>;
 }

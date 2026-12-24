@@ -16,6 +16,12 @@ export const C = {
   dark: '#06240F',
   danger: '#C2412F',
   dangerSoft: '#FCEAE6',
+  heart: '#E5383B',
+  star: '#F5A524',
+  info: '#1F5FA8',
+  infoSoft: '#E6F0FB',
+  warn: '#8A5A00',
+  warnSoft: '#FFF3D6',
   white: '#FFFFFF',
   backdrop: '#0D120B66',
   shell: '#E9ECE4',
@@ -24,20 +30,20 @@ export const C = {
 export const shadow = { soft: '0 10px 30px rgba(13, 18, 11, 0.07)', lift: '0 18px 44px rgba(13, 18, 11, 0.12)', glow: '0 12px 32px rgba(34, 214, 90, 0.35)' };
 export const fonts = { regular: 'Manrope_400Regular', medium: 'Manrope_500Medium', bold: 'Manrope_700Bold', display: 'Manrope_800ExtraBold' };
 export const categories = [
-  { id: 'demolition', title: 'Підготовчі та демонтажні роботи', short: 'Демонтаж', icon: 'trash-2' },
+  { id: 'demolition', title: 'Підготовчі та демонтажні роботи', short: 'Демонтаж', icon: 'hammer' },
   { id: 'foundation', title: 'Земляні роботи та фундамент', short: 'Фундамент', icon: 'layers' },
-  { id: 'building', title: 'Загальнобудівельні та коробкові роботи', short: 'Будівництво', icon: 'tool' },
-  { id: 'roof', title: 'Покрівельні роботи та навіси', short: 'Покрівля', icon: 'triangle' },
+  { id: 'building', title: 'Загальнобудівельні та коробкові роботи', short: 'Будівництво', icon: 'bricks' },
+  { id: 'roof', title: 'Покрівельні роботи та навіси', short: 'Покрівля', icon: 'roof' },
   { id: 'electric', title: 'Електромонтажні роботи', short: 'Електрика', icon: 'zap' },
-  { id: 'plumbing', title: 'Сантехніка, опалення та водопостачання', short: 'Сантехніка', icon: 'droplet' },
+  { id: 'plumbing', title: 'Сантехніка, опалення та водопостачання', short: 'Сантехніка', icon: 'tap' },
   { id: 'ventilation', title: 'Вентиляція та кондиціонування', short: 'Вентиляція', icon: 'wind' },
-  { id: 'rough', title: 'Чорнові оздоблювальні роботи', short: 'Чорнові роботи', icon: 'box' },
-  { id: 'drywall', title: 'Гіпсокартонні роботи', short: 'Гіпсокартон', icon: 'columns' },
+  { id: 'rough', title: 'Чорнові оздоблювальні роботи', short: 'Чорнові роботи', icon: 'trowel' },
+  { id: 'drywall', title: 'Гіпсокартонні роботи', short: 'Гіпсокартон', icon: 'panel' },
   { id: 'tile', title: 'Плиточні роботи', short: 'Плитка', icon: 'grid' },
-  { id: 'painting', title: 'Малярні та декоративні роботи', short: 'Оздоблення', icon: 'edit-3' },
-  { id: 'flooring', title: 'Підлогові покриття та стелі', short: 'Підлоги', icon: 'square' },
-  { id: 'windows', title: 'Вікна, двері та зварні конструкції', short: 'Вікна і двері', icon: 'log-in' },
-  { id: 'landscape', title: 'Благоустрій території та ландшафт', short: 'Благоустрій', icon: 'sun' },
+  { id: 'painting', title: 'Малярні та декоративні роботи', short: 'Оздоблення', icon: 'roller' },
+  { id: 'flooring', title: 'Підлогові покриття та стелі', short: 'Підлоги', icon: 'floor' },
+  { id: 'windows', title: 'Вікна, двері та зварні конструкції', short: 'Вікна і двері', icon: 'door' },
+  { id: 'landscape', title: 'Благоустрій території та ландшафт', short: 'Благоустрій', icon: 'tree' },
 ] as const;
 export const workItems: Record<string, string[]> = {
   demolition: ['Демонтаж стін та перегородок','Демонтаж стяжки підлоги','Демонтаж підлогових покриттів','Демонтаж штукатурки, шпалер, фарби','Демонтаж віконних та дверних блоків','Демонтаж сантехніки та труб','Демонтаж електропроводки та фурнітури','Алмазне різання та свердління отворів','Винос та вивіз будівельного сміття'],
@@ -55,4 +61,5 @@ export const workItems: Record<string, string[]> = {
   windows: ['Монтаж металопластикових та алюмінієвих вікон, балконних блоків','Встановлення підвіконь та зовнішніх відливів','Встановлення вхідних дверей','Монтаж міжкімнатних дверей','Монтаж сходів та огороджень'],
   landscape: ['Планування ділянки та підсипка ґрунту, щебеню, відсіву','Укладання тротуарної плитки','Встановлення бордюрів та поребриків','Монтаж парканів та огорож','Встановлення воріт та автоматики','Влаштування систем автополиву та дренажу'],
 };
+export const categoryIcon = (id: string) => categories.find(c => c.id === id)?.icon ?? 'tool';
 export function categoryTitle(id: string) { return categories.find(c => c.id === id)?.title ?? id; }

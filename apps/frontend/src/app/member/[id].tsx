@@ -46,7 +46,7 @@ export default function MemberProfile() {
         <T selectable style={{ color: C.muted, lineHeight: 22 }}>{person.bio || 'Користувач ще не додав опис.'}</T>
         {!self && isMaster && store.remote ? <Button title="Запросити до заявки" icon="send" onPress={() => setInviting(true)} /> : null}
       </View>
-      {self && person.role === 'professional' && complete && !isMaster ? <View><Notice lime>Вас ще немає в розділі «Майстри та бригади». Опублікуйте послугу або вкажіть у профілі фах і місто.</Notice><Button title="Доповнити профіль" variant="secondary" icon="edit-2" onPress={() => navigate({ name: 'editProfile' })} /></View> : null}
+      {self && person.role === 'professional' && complete && !isMaster ? <View><Notice lime>Вас ще немає в розділі «Майстри та бригади». Опублікуйте послугу або вкажіть у профілі фах і місто.</Notice><Button title="Доповнити профіль" variant="secondary" icon="edit" onPress={() => navigate({ name: 'editProfile' })} /></View> : null}
       {!store.remote ? <Notice>Локальний перегляд. Дані прикладів не є перевіреними профілями реальних майстрів.</Notice> : null}
       {status === 'error' && !complete ? <View style={{ gap: 10 }}><T accessibilityRole="alert" style={{ color: C.danger }}>{error}</T><Button title="Спробувати ще раз" variant="secondary" icon="refresh-cw" onPress={retry} /></View> : null}
       {reviews.length ? <><SectionTitle>{`Відгуки · ${person.reviews ?? reviews.length}`}</SectionTitle><ReviewList reviews={reviews} /></> : null}

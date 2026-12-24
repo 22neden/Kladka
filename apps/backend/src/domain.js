@@ -49,20 +49,20 @@ module.exports = __toCommonJS(server_exports);
 
 // src/theme.ts
 var categories = [
-  { id: "demolition", title: "Підготовчі та демонтажні роботи", short: "Демонтаж", icon: "trash-2" },
+  { id: "demolition", title: "Підготовчі та демонтажні роботи", short: "Демонтаж", icon: "hammer" },
   { id: "foundation", title: "Земляні роботи та фундамент", short: "Фундамент", icon: "layers" },
-  { id: "building", title: "Загальнобудівельні та коробкові роботи", short: "Будівництво", icon: "tool" },
-  { id: "roof", title: "Покрівельні роботи та навіси", short: "Покрівля", icon: "triangle" },
+  { id: "building", title: "Загальнобудівельні та коробкові роботи", short: "Будівництво", icon: "bricks" },
+  { id: "roof", title: "Покрівельні роботи та навіси", short: "Покрівля", icon: "roof" },
   { id: "electric", title: "Електромонтажні роботи", short: "Електрика", icon: "zap" },
-  { id: "plumbing", title: "Сантехніка, опалення та водопостачання", short: "Сантехніка", icon: "droplet" },
+  { id: "plumbing", title: "Сантехніка, опалення та водопостачання", short: "Сантехніка", icon: "tap" },
   { id: "ventilation", title: "Вентиляція та кондиціонування", short: "Вентиляція", icon: "wind" },
-  { id: "rough", title: "Чорнові оздоблювальні роботи", short: "Чорнові роботи", icon: "box" },
-  { id: "drywall", title: "Гіпсокартонні роботи", short: "Гіпсокартон", icon: "columns" },
+  { id: "rough", title: "Чорнові оздоблювальні роботи", short: "Чорнові роботи", icon: "trowel" },
+  { id: "drywall", title: "Гіпсокартонні роботи", short: "Гіпсокартон", icon: "panel" },
   { id: "tile", title: "Плиточні роботи", short: "Плитка", icon: "grid" },
-  { id: "painting", title: "Малярні та декоративні роботи", short: "Оздоблення", icon: "edit-3" },
-  { id: "flooring", title: "Підлогові покриття та стелі", short: "Підлоги", icon: "square" },
-  { id: "windows", title: "Вікна, двері та зварні конструкції", short: "Вікна і двері", icon: "log-in" },
-  { id: "landscape", title: "Благоустрій території та ландшафт", short: "Благоустрій", icon: "sun" }
+  { id: "painting", title: "Малярні та декоративні роботи", short: "Оздоблення", icon: "roller" },
+  { id: "flooring", title: "Підлогові покриття та стелі", short: "Підлоги", icon: "floor" },
+  { id: "windows", title: "Вікна, двері та зварні конструкції", short: "Вікна і двері", icon: "door" },
+  { id: "landscape", title: "Благоустрій території та ландшафт", short: "Благоустрій", icon: "tree" }
 ];
 var workItems = {
   demolition: ["Демонтаж стін та перегородок", "Демонтаж стяжки підлоги", "Демонтаж підлогових покриттів", "Демонтаж штукатурки, шпалер, фарби", "Демонтаж віконних та дверних блоків", "Демонтаж сантехніки та труб", "Демонтаж електропроводки та фурнітури", "Алмазне різання та свердління отворів", "Винос та вивіз будівельного сміття"],

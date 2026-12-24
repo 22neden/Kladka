@@ -51,7 +51,7 @@ export function ProfileMenu({ navigate, onClose }: { navigate: (route: Route) =>
       <Row style={{ alignItems: 'flex-start', gap: 16 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Редагувати профіль" onPress={() => navigate({ name: 'editProfile' })} style={{ width: 56, height: 56, borderRadius: 16, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' }}>
           {profile.avatar_url ? <Image source={{ uri: profile.avatar_url }} style={{ width: 56, height: 56, borderRadius: 16 }} /> : <Icon name="user" size={26} color={C.text} />}
-          <View style={{ position: 'absolute', right: -4, bottom: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: C.lime, borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="edit-2" size={10} color={C.dark} /></View>
+          <View style={{ position: 'absolute', right: -4, bottom: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: C.lime, borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="edit" size={10} color={C.dark} /></View>
         </Pressable>
         <View style={{ flex: 1, gap: 4, paddingTop: 2 }}>
           <T weight="bold" style={{ fontSize: 17, lineHeight: 23 }} numberOfLines={1}>{profile.name || 'Мій профіль'}</T>
@@ -72,7 +72,7 @@ export function ProfileMenu({ navigate, onClose }: { navigate: (route: Route) =>
         <MenuLink icon="settings" title="Налаштування акаунта" onPress={() => navigate({ name: 'settings' })} />
         <MenuLink icon="eye" title="Публічний профіль" onPress={() => navigate({ name: 'publicProfile', id: profile.id })} />
         <MenuLink icon="grid" title="Мої оголошення" onPress={() => navigate({ name: 'mine' })} />
-        <MenuLink icon="layers" title="Заявки та замовлення" badge={pendingOffers} onPress={() => navigate({ name: 'requests' })} />
+        <MenuLink icon="clipboard" title="Мої заявки та проєкти" badge={pendingOffers} onPress={() => navigate({ name: 'requests' })} />
         <MenuLink icon="heart" title="Обране" badge={store.favorites.length || undefined} onPress={() => navigate({ name: 'favorites' })} />
         <MenuLink icon="slash" title="Заблоковані користувачі" onPress={() => { setError(''); setConfirm('blocks'); }} />
         <MenuLink icon="life-buoy" title="Підтримка та дані" onPress={() => navigate({ name: 'about' })} />

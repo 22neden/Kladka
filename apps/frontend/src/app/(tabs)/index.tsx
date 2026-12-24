@@ -1,4 +1,4 @@
 import React from 'react';
-import { CatalogScreen } from '../../screens/CatalogScreen';
+import { HomeScreen } from '../../screens/HomeScreen';
 import { navigate } from '../../lib/navigation';
-export default function CatalogRoute() { return <CatalogScreen navigate={navigate} />; }
+export default function HomeRoute() { return <HomeScreen navigate={navigate} />; }

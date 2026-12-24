@@ -65,7 +65,7 @@ test(real?'platform on real MongoDB':'platform on the in-memory repository',{tim
  await t.test('the website: hashed files are kept for a year, the page itself is always fresh',async()=>{
   const root=path.join(__dirname,'../public'),files=fs.readdirSync(root,{recursive:true}).map(name=>String(name).replace(/\\/g,'/'));
   const cache=async file=>(await request(app).get('/'+file).expect(200)).headers['cache-control'];
-  const needed={script:/^_expo\/static\/js\/web\/.*\.js$/,icons:/^assets\/.*\/Feather\.[0-9a-f]{32}\.ttf$/,font:/^assets\/.*\/Manrope_400Regular\.[0-9a-f]{32}\.ttf$/,retina:/^assets\/.*@2x\.png$/};
+  const needed={script:/^_expo\/static\/js\/web\/.*\.js$/,font:/^assets\/.*\/Manrope_400Regular\.[0-9a-f]{32}\.ttf$/,retina:/^assets\/.*@2x\.png$/};
   for(const [what,pattern] of Object.entries(needed)){const name=files.find(file=>pattern.test(file));assert.ok(name,`у apps/backend/public немає файлу: ${what}`);assert.match(await cache(name),/immutable/,name);}
   assert.equal(await cache('video/kladka-hero-iso-poster.jpg'),'public, max-age=86400');
   for(const name of ['','index.html','manifest.json','requests','listing/3f2a9c1b-0000-4000-8000-000000000001'])assert.equal(await cache(name),'no-store',name);

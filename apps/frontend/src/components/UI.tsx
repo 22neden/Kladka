@@ -1,15 +1,16 @@
 import React, { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
-import Feather from '@expo/vector-icons/Feather'; // Лише цей набір: спільний імпорт додає до збірки всі іконкові шрифти.
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { C, fonts, categoryTitle, shadow } from '../theme';
 import type { Listing, Profile } from '../domain/types';
 import { imageSource } from '../lib/media';
 import { initials, priceLabel, ratingLabel, reviewsLabel, shortDate } from '../domain/logic';
+import type { IconName } from '../icons';
 import { useStore } from '../state/AppStore';
+import { Icon } from './Icon';
 
-export type IconName = React.ComponentProps<typeof Feather>['name'];
-export function Icon({ name, size = 20, color = C.text }: { name: IconName; size?: number; color?: string }) { return <Feather name={name} size={size} color={color} />; }
+export { Icon };
+export type { IconName };
 export function T({ weight = 'regular', style, ...props }: TextProps & { weight?: keyof typeof fonts }) { return <Text {...props} style={[{ color: C.text, fontFamily: fonts[weight], fontSize: 14, lineHeight: 21 }, style]} />; }
 export function Button({ title, onPress, icon, variant = 'primary', busy = false, disabled = false, style, testID }: {
   title: string; onPress: () => void; icon?: IconName; variant?: 'primary' | 'secondary' | 'danger'; busy?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
@@ -27,10 +28,12 @@ export function RoundButton({ icon, onPress, label, active = false }: { icon: Ic
 export function Field({ label, style, ...props }: TextInputProps & { label?: string }) {
   return <View style={{ gap: 8, marginBottom: 18 }}>{label ? <T weight="bold" style={{ color: C.muted, fontSize: 12 }}>{label}</T> : null}<TextInput placeholderTextColor={C.placeholder} selectionColor={C.accent} {...props} style={[s.input, props.multiline && { height: 140, paddingTop: 15, textAlignVertical: 'top' }, style]} /></View>;
 }
-export function Chip({ title, active, onPress, icon }: { title: string; active?: boolean; onPress?: () => void; icon?: IconName }) {
-  return <Pressable accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={title} accessibilityState={{ selected: Boolean(active) }} onPress={onPress} style={[s.chip, active && { backgroundColor: C.lime, borderColor: C.lime }]}>
+/** `removable` marks a chosen filter that a press takes away; `soft` is the pale choice used beside green buttons. */
+export function Chip({ title, active, onPress, icon, removable = false, soft = false }: { title: string; active?: boolean; onPress?: () => void; icon?: IconName; removable?: boolean; soft?: boolean }) {
+  return <Pressable accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={removable ? `Прибрати фільтр: ${title}` : title} accessibilityState={{ selected: Boolean(active) }} onPress={onPress} style={[s.chip, active && (soft ? { backgroundColor: C.accentSoft, borderColor: C.accent } : { backgroundColor: C.lime, borderColor: C.lime })]}>
     {icon ? <Icon name={icon} size={14} color={active ? C.dark : C.muted} /> : null}
-    <T weight="medium" numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: active ? C.dark : C.muted }}>{title}</T>
+    <T weight="medium" numberOfLines={1} style={{ flexShrink: 1, fontSize: soft ? 13 : 12, color: active ? soft ? C.accent : C.dark : soft ? C.body : C.muted }}>{title}</T>
+    {removable ? <Icon name="x" size={13} color={active ? C.dark : C.muted} /> : null}
   </Pressable>;
 }
 /** One of several options with an explanation; the chosen one is ticked. */
@@ -51,6 +54,41 @@ export function Segments<V extends string>({ value, options, onChange }: { value
     })}
   </View>;
 }
+/** A bordered capsule with two or three views of one screen. */
+export function PillTabs<V extends string>({ value, options, onChange }: { value: V; options: readonly (readonly [V, string])[]; onChange: (value: V) => void }) {
+  return <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: C.card, borderRadius: 24, borderWidth: 1, borderColor: C.line }}>
+    {options.map(([id, title]) => {
+      const on = value === id;
+      return <Pressable key={id} accessibilityRole="tab" accessibilityLabel={title} accessibilityState={{ selected: on }} aria-selected={on} onPress={() => onChange(id)} style={{ flex: 1, minHeight: 44, margin: -1, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: on ? C.accent : 'transparent', backgroundColor: on ? C.accentSoft : 'transparent' }}>
+        <T weight={on ? 'bold' : 'medium'} numberOfLines={1} style={{ fontSize: 13, color: on ? C.accent : C.body }}>{title}</T>
+      </Pressable>;
+    })}
+  </View>;
+}
+const tones = { green: [C.accentSoft, C.accent], blue: [C.infoSoft, C.info], amber: [C.warnSoft, C.warn], red: [C.dangerSoft, C.danger], plain: [C.raised, C.body] } as const;
+export type Tone = keyof typeof tones;
+/** What is going on with the item, in a few words. */
+export function Status({ title, tone, icon }: { title: string; tone: Tone; icon?: IconName }) {
+  const [background, color] = tones[tone];
+  return <View style={{ alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 9, backgroundColor: background }}>
+    {icon ? <Icon name={icon} size={14} color={color} /> : null}<T weight="medium" numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, lineHeight: 17, color }}>{title}</T>
+  </View>;
+}
+/** A quiet bordered button inside a card. */
+export function CardButton({ title, onPress, icon, disabled = false, expanded }: { title: string; onPress: () => void; icon?: IconName; disabled?: boolean; expanded?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled, expanded }} aria-expanded={expanded} disabled={disabled} onPress={onPress} style={({ pressed }) => ({ minHeight: 44, borderRadius: 13, borderWidth: 1, borderColor: C.accentLine, backgroundColor: pressed ? C.accentSoft : C.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, opacity: disabled ? 0.5 : 1 })}>
+    {icon ? <Icon name={icon} size={17} color={C.accent} /> : null}<T weight="bold" numberOfLines={1} style={{ flexShrink: 1, fontSize: 13, color: C.accent }}>{title}</T>{expanded === undefined ? null : <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={C.accent} />}
+  </Pressable>;
+}
+/** The first photo or, without one, a quiet icon. */
+export function Thumb({ uri, icon, size, height = size, radius = 14 }: { uri?: string; icon: IconName; size: number; height?: number; radius?: number }) {
+  const shape = { width: size, height, borderRadius: radius, backgroundColor: C.accentSoft };
+  return uri ? <Image source={imageSource(uri)} resizeMode="cover" style={shape} accessibilityIgnoresInvertColors /> : <View style={[shape, { alignItems: 'center', justifyContent: 'center' }]}><Icon name={icon} size={Math.round(size * 0.36)} color={C.accent} /></View>;
+}
+export function Place({ city }: { city: string }) {
+  return city ? <Row style={{ gap: 4 }}><Icon name="map-pin" size={14} color={C.muted} /><T numberOfLines={1} style={{ flexShrink: 1, fontSize: 12.5, lineHeight: 18, color: C.muted }}>{city}</T></Row> : null;
+}
+export const panel = { backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.line, boxShadow: shadow.soft } as const;
 export function Avatar({ name, uri, size = 52 }: { name: string; uri?: string; size?: number }) {
   const shape = { width: size, height: size, borderRadius: size * 0.34 };
   return uri ? <Image source={{ uri }} style={[shape, { backgroundColor: C.raised }]} accessibilityIgnoresInvertColors /> :
@@ -60,7 +98,7 @@ export function Avatar({ name, uri, size = 52 }: { name: string; uri?: string; s
 export function Rating({ person, size = 12, full = false }: { person?: Pick<Profile, 'rating' | 'reviews'>; size?: number; full?: boolean }) {
   if (!person?.rating || !person.reviews) return null;
   return <View accessible accessibilityLabel={`Рейтинг ${ratingLabel(person.rating)} з 5, ${reviewsLabel(person.reviews)}`} style={s.row}>
-    <T style={{ fontSize: size + 1, lineHeight: size * 1.5, color: C.accent }}>★ </T>
+    <View style={{ marginRight: 4 }}><Icon name="star" size={size + 2} solid color={C.star} /></View>
     <T weight="bold" style={{ fontSize: size, lineHeight: size * 1.5 }}>{ratingLabel(person.rating)}</T>
     <T style={{ fontSize: size, lineHeight: size * 1.5, color: C.muted }}>{full ? ` · ${reviewsLabel(person.reviews)}` : ` (${person.reviews})`}</T>
   </View>;
@@ -71,10 +109,10 @@ export function Reasons({ list }: { list?: string[] }) {
 }
 export function Pill({ children, lime = false }: { children: ReactNode; lime?: boolean }) { return <View style={[s.pill, lime && { backgroundColor: C.lime }]}><T weight="bold" style={{ fontSize: 10, lineHeight: 16, color: lime ? C.dark : C.text }}>{children}</T></View>; }
 export function Row({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) { return <View style={[s.row, style]}>{children}</View>; }
-export function Header({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
+export function Header({ title, onBack, right, center = false }: { title: string; onBack?: () => void; right?: ReactNode; center?: boolean }) {
   return <Row style={{ paddingHorizontal: 22, minHeight: 68, gap: 14 }}>
     {onBack ? <RoundButton icon="arrow-left" label="Назад" onPress={onBack} /> : null}
-    <T weight="display" style={{ fontSize: 22, letterSpacing: -0.4, flex: 1 }}>{title}</T>{right}
+    <T accessibilityRole="header" weight="display" style={[{ fontSize: 22, letterSpacing: -0.4, flex: 1 }, center && { fontSize: 19, textAlign: 'center' }]}>{title}</T>{right}
   </Row>;
 }
 export function Page({ children, bottom = false }: { children: ReactNode; bottom?: boolean }) { return <SafeAreaView edges={bottom ? ['top', 'bottom'] : ['top']} style={{ flex: 1, backgroundColor: C.bg }}>{children}</SafeAreaView>; }
@@ -113,8 +151,8 @@ export function ListingCard({ listing, onPress, compact = false, author, reasons
         <Reasons list={reasons} />
       </View>
     </Pressable>
-    <Pressable disabled={busy} accessibilityRole="button" accessibilityLabel={favorite ? 'Прибрати з обраного' : 'Додати в обране'} onPress={async () => { setBusy(true); setFavoriteError(''); try { await store.toggleFavorite(listing.id); } catch { setFavoriteError('Не вдалося зберегти. Спробуй ще раз.'); } finally { setBusy(false); } }} style={{ position: 'absolute', right: 14, top: 14, width: 36, height: 36, borderRadius: 18, backgroundColor: favorite ? C.lime : '#FFFFFFE6', alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name="heart" color={favorite ? C.dark : C.text} size={18} />
+    <Pressable disabled={busy} accessibilityRole="button" accessibilityLabel={favorite ? 'Прибрати з обраного' : 'Додати в обране'} onPress={async () => { setBusy(true); setFavoriteError(''); try { await store.toggleFavorite(listing.id); } catch { setFavoriteError('Не вдалося зберегти. Спробуй ще раз.'); } finally { setBusy(false); } }} style={{ position: 'absolute', right: 14, top: 14, width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFFFFFE6', alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="heart" solid={favorite} color={favorite ? C.heart : C.text} size={19} />
     </Pressable>
     {favoriteError ? <T style={{ padding: 12, color: C.danger, fontSize: 12 }}>{favoriteError}</T> : null}
   </View>;

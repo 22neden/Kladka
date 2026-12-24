@@ -35,7 +35,7 @@ nav[aria-label="Розділи"]{display:flex;flex-direction:column;gap:4px}
 nav[aria-label="Розділи"] a,.account button{display:flex;align-items:center;gap:11px;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:none;font:inherit;font-weight:500;color:var(--body);text-decoration:none;white-space:nowrap;cursor:pointer}
 nav[aria-label="Розділи"] a:hover,.account button:hover{background:var(--raised)}
 nav[aria-label="Розділи"] a[aria-current]{background:var(--accent-soft);color:var(--accent);font-weight:700}
-.icon{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.icon{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .badge{min-width:22px;margin-left:auto;padding:1px 7px;border-radius:11px;background:var(--dark);color:#fff;font-size:12px;font-weight:700;text-align:center}
 .account{margin-top:auto;display:grid;gap:4px}
 .account .quiet{padding:0 12px;font-size:13px}
