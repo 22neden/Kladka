@@ -55,7 +55,8 @@ test(process.env.KLADKA_REAL_MONGO ? 'real MongoDB replica-set API integration' 
  const draft={kind:'service',title:'Ремонт квартири під ключ',description:'Виконую ремонт квартир та будинків за узгодженим кошторисом.',category:'rough',city:'Рівне',price:1500,unit:'м²',team_name:'Команда',images:[]};
  await t.test('listing moderation, forged owner, ownership and favorites',async()=>{
   listing=(await call('post','/api/listings',a.token,{...draft,owner_id:b.user.id,moderation_status:'approved'}).expect(201)).body;
-  assert.equal(listing.owner_id,a.user.id);assert.equal(listing.moderation_status,'pending');
+  assert.equal(listing.owner_id,a.user.id);assert.equal(listing.moderation_status,'approved');
+  await m.Listing.updateOne({_id:listing.id},{$set:{moderation_status:'pending'}});
   assert.equal((await call('get','/api/workspace',b.token)).body.listings.length,0);
   await call('post','/api/conversations',b.token,{listing_id:listing.id}).expect(404);
   await call('patch','/api/listings/'+listing.id,b.token,draft).expect(404);
@@ -119,7 +120,7 @@ test(process.env.KLADKA_REAL_MONGO ? 'real MongoDB replica-set API integration' 
   await call('post','/api/conversations',b.token,{listing_id:listing.id}).expect(404);
   await call('delete','/api/blocks/'+a.user.id,b.token).expect(200);
   await call('patch','/api/listings/'+listing.id,a.token,{...draft,title:'Нова назва ремонту квартири'}).expect(200);
-  assert.equal((await m.Listing.findById(listing.id)).moderation_status,'pending');
+  assert.equal((await m.Listing.findById(listing.id)).moderation_status,'approved');
  });
  await t.test('reset password, revoke sessions, failed OTP and no session disclosure',async()=>{
   await call('post','/api/auth/recovery',null,{email:'b@test.com'}).expect(200);

@@ -10,7 +10,7 @@ const m=require('../src/models');
 const domain=require('../src/domain');
 const {createApp}=require('../src/app');
 const {config}=require('../src/config');
-const {reindex,syncUser}=require('../src/search-index');
+const {reindex,publishWaiting,syncUser}=require('../src/search-index');
 const {passwordHash,hash,token,publicProfile,wireListing}=require('../src/security');
 
 const real=Boolean(process.env.KLADKA_REAL_MONGO);
@@ -71,37 +71,34 @@ test(real?'platform on real MongoDB':'platform on the in-memory repository',{tim
   for(const name of ['','index.html','manifest.json','requests','listing/3f2a9c1b-0000-4000-8000-000000000001'])assert.equal(await cache(name),'no-store',name);
   for(const name of ['assets/missing.ttf','_expo/static/js/web/old-chunk.js'])await request(app).get('/'+name).set('Accept','*/*').expect(404);
  });
- await t.test('a new listing waits for the review, the reason of a rejection is shown to the author only',async()=>{
-  const l=(await call('post','/api/listings',master,draft).expect(201)).body;
-  await new Promise(r=>setTimeout(r,50));
-  assert.deepEqual(mail.filter(x=>x.kind==='pending').map(x=>[x.email,x.code]),[[ADMIN,'1']]);
-  assert.equal((await search(master)).total,0);
-  const queue=(await call('get','/api/admin/listings',admin).expect(200)).body;assert.equal(queue.total,1);assert.equal(queue.items[0].author.email,master.email);assert.equal(queue.items[0].terms,undefined);
+ await t.test('a listing is visible at once; one taken down returns only after the review, the reason is shown to the author only',async()=>{
+  const l=(await call('post','/api/listings',master,{...draft,moderation_status:'rejected'}).expect(201)).body;assert.equal(l.moderation_status,'approved');
+  customer=await person('customer');assert.equal((await search(customer)).total,1);
+  assert.equal((await call('patch','/api/listings/'+l.id,master,{...draft,price:900}).expect(200)).body.moderation_status,'approved');
   await call('patch','/api/admin/listings/'+l.id,admin,{moderation_status:'rejected'}).expect(400);
   await call('patch','/api/admin/listings/'+l.id,admin,{moderation_status:'rejected',note:'Додайте фото робіт.'}).expect(200);
   assert.equal((await call('get','/api/listings/'+l.id,master).expect(200)).body.listing.moderation_note,'Додайте фото робіт.');
-  customer=await person('customer');await call('get','/api/listings/'+l.id,customer).expect(404);
-  // Після виправлення оголошення знову на перевірці, а зауваження зникає.
-  const fixed=(await call('patch','/api/listings/'+l.id,master,{...draft,title:'Плитка у ванній кімнаті'}).expect(200)).body;assert.equal(fixed.moderation_status,'pending');assert.equal(fixed.moderation_note,undefined);
+  await call('get','/api/listings/'+l.id,customer).expect(404);assert.equal((await search(customer)).total,0);
+  assert.equal(mail.filter(x=>x.kind==='pending').length,0);
+  // Після виправлення зняте оголошення чекає на перевірку, скільки б разів його не зберегли, а зауваження зникає.
+  const fix=async price=>{const fixed=(await call('patch','/api/listings/'+l.id,master,{...draft,price,title:'Плитка у ванній кімнаті'}).expect(200)).body;assert.equal(fixed.moderation_status,'pending');assert.equal(fixed.moderation_note,undefined);};
+  await fix(850);await new Promise(r=>setTimeout(r,50));
+  assert.deepEqual(mail.filter(x=>x.kind==='pending').map(x=>[x.email,x.code]),[[ADMIN,'1']]);
+  await fix(800);
+  assert.equal(await publishWaiting(),0);assert.equal((await search(customer)).total,0);
+  const queue=(await call('get','/api/admin/listings',admin).expect(200)).body;assert.equal(queue.total,1);assert.equal(queue.items[0].author.email,master.email);assert.equal(queue.items[0].terms,undefined);
   await call('patch','/api/admin/listings/'+l.id,admin,{moderation_status:'approved'}).expect(200);
   const found=await search(customer,{query:'плитка ванна'});assert.deepEqual(found.items.map(i=>i.id),[l.id]);assert.equal(found.profiles[0].name,'master');
   for(const field of ['terms','place_keys','owner','indexed','moderation_note'])assert.equal(found.items[0][field],undefined,field);
   const log=(await call('get','/api/admin/audit',admin).expect(200)).body.items.map(a=>a.action);assert.ok(log.includes('listing.rejected')&&log.includes('listing.approved')&&log.includes('login'));
  });
- await t.test('a request is visible at once, and one taken down returns only after the review',async()=>{
-  const ask={...draft,kind:'request',title:'Поклеїти шпалери у спальні',unit:'об’єкт',category:'painting',work_items:[]},before=mail.length;
-  const l=(await call('post','/api/listings',customer,{...ask,moderation_status:'rejected'}).expect(201)).body;assert.equal(l.moderation_status,'approved');
+ await t.test('a request is visible at once, and listings left in the old queue are published on the start',async()=>{
+  const l=(await call('post','/api/listings',customer,{...draft,kind:'request',title:'Поклеїти шпалери у спальні',unit:'об’єкт',category:'painting',work_items:[]}).expect(201)).body;
   const seen=async()=>(await search(master,{kind:'request',query:'шпалери'})).total;
-  assert.equal(await seen(),1);await new Promise(r=>setTimeout(r,50));assert.equal(mail.length,before);
-  assert.equal((await call('patch','/api/listings/'+l.id,customer,{...ask,price:900}).expect(200)).body.moderation_status,'approved');
-  await call('patch','/api/admin/listings/'+l.id,admin,{moderation_status:'rejected',note:'Уточніть, що саме зробити.'}).expect(200);assert.equal(await seen(),0);
-  for(const price of [950,960])assert.equal((await call('patch','/api/listings/'+l.id,customer,{...ask,price}).expect(200)).body.moderation_status,'pending');
-  assert.equal(await seen(),0);
-  // Послуга не обходить перевірку через зміну виду.
-  await call('patch','/api/admin/listings/'+l.id,admin,{moderation_status:'approved'}).expect(200);assert.equal(await seen(),1);
-  assert.equal((await call('patch','/api/listings/'+l.id,customer,{...ask,kind:'service'}).expect(200)).body.moderation_status,'pending');
-  assert.equal((await call('patch','/api/listings/'+l.id,customer,ask).expect(200)).body.moderation_status,'pending');
-  await call('delete','/api/listings/'+l.id,customer);await m.Listing.deleteOne({_id:l.id});
+  assert.equal(await seen(),1);
+  await m.Listing.updateOne({_id:l.id},{$set:{moderation_status:'pending'}});assert.equal(await seen(),0);
+  assert.equal(await publishWaiting(),1);assert.equal(await seen(),1);assert.equal(await publishWaiting(),0);
+  await m.Listing.deleteOne({_id:l.id});
  });
  await t.test('teams: the type and size are kept when an old app saves the profile',async()=>{
   team=await person('team',{role:'professional',specialties:['roof'],city:'Львів'});

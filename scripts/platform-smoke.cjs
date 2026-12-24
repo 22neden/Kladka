@@ -106,6 +106,19 @@ async function main() {
       await master.press('Надіслати пропозицію'); await master.getByRole('button', { name: 'Оновити пропозицію' }).waitFor();
       await until(() => log.includes(`${MAIL}: offer, «${TITLE}»`), 'лист замовнику про пропозицію');
     });
+    await step('Майстер публікує послугу, і замовник одразу знаходить її в пошуку', async () => {
+      const title = 'Фундамент під гараж і паркан ' + Date.now();
+      await master.goto(BASE + '/edit?kind=service'); await master.getByLabel('Назва оголошення').fill(title);
+      await master.press('Обрати перелік робіт');
+      await master.getByRole('button', { name: /фундамент/i }).filter({ visible: true }).last().click();
+      await master.getByRole('checkbox').nth(1).click(); await master.getByTestId('works-submit').click();
+      await master.getByLabel('Опис робіт').fill('Копаю траншеї, ставлю опалубку, в’яжу арматуру та заливаю бетон.');
+      await master.getByLabel('Місто', { exact: true }).fill('Рівне'); await master.getByLabel('Ціна', { exact: true }).fill('5000');
+      await master.getByText('Послугу одразу побачать інші користувачі.', { exact: false }).waitFor();
+      await master.getByTestId('save-listing').click(); await master.waitForURL(/\/listing\//);
+      await customer.goto(BASE + '/search'); await customer.getByLabel('Пошук послуг').fill(title);
+      await customer.getByRole('button', { name: new RegExp(title) }).first().waitFor();
+    });
     await step('Замовлення: прийняти, почати, завершити, оцінити', async () => {
       await customer.goto(`${BASE}/listing/${listing}`); await customer.press('Прийняти');
       await customer.getByRole('button', { name: 'Чат з виконавцем' }).waitFor();

@@ -34,10 +34,18 @@ async function reindex(){
  const users=await m.User.find(stale).select('_id').lean();for(const u of users)await syncUser(u._id);
  return {listings:listings.length,users:users.length};
 }
+/** Listings that waited for the first review under the old rule are published too. Ones an administrator has already decided on stay as they are. */
+async function publishWaiting(){
+ const waiting={moderation_status:'pending',moderated_at:null};
+ const owners=await m.Listing.distinct('owner_id',waiting);
+ const {modifiedCount}=await m.Listing.updateMany(waiting,{$set:{moderation_status:'approved'}});
+ for(const id of owners)await syncUser(id);
+ return modifiedCount;
+}
 /** One path for the admin panel and the command line. */
 async function moderateListing(id,status,note=''){
  const l=await m.Listing.findOneAndUpdate({_id:id},{$set:{moderation_status:status,moderation_note:status==='rejected'?note:'',moderated_at:new Date()}},{returnDocument:'after'});
  if(l){await indexListing(l);await syncUser(l.owner_id);}
  return l;
 }
-module.exports={published,listingIndex,asListing,syncUser,reindex,moderateListing};
+module.exports={published,listingIndex,asListing,syncUser,reindex,publishWaiting,moderateListing};
